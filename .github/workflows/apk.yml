@@ -1,0 +1,21 @@
+name: APK
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: gh release download v1 --pattern BacApp.zip
+      - run: unzip -q BacApp.zip && cd BacApp && gradle assembleDebug
+      - run: gh release upload v1 BacApp/app/build/outputs/apk/debug/app-debug.apk --clobber
