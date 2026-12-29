@@ -1,0 +1,23 @@
+name: WEB
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - run: gh release download v1 -p BacApp.zip -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: unzip -q BacApp.zip && cp -r BacApp/app/src/main/assets site
+      - run: cp BacApp/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png site/icon.png
+      - run: for f in pdf.min.js pdf.worker.min.js; do curl -fsSL -o site/$f https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/$f; done
+      - run: sed -i '0,/<\/head>/s##<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="الباكالوريا"></head>#' site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
