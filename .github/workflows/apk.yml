@@ -62,7 +62,7 @@ jobs:
           h=h.replace('for(const el of reader.children)if(','for(const el of [])if(')
           open('site/index.html','w').write(h)
           PY
-          python3 fast.py
+          python3 fast.py sed -i "s#<meta charset=\"utf-8\">#&<script>try{const t=localStorage.getItem('maktaba-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>#" site/index.html
           rm -r BacApp/app/src/main/assets/pdf
       - run: |
           cat >> site/fast.js <<'EOF'
