@@ -105,6 +105,7 @@ jobs:
           echo '<style>.thumb{filter:none!important;box-shadow:none!important}body::before{display:none!important}</style>' >> site/index.html
           sed -i "s|<meta charset=\"utf-8\">|&<style>html.nolang body>:not(#welcome){visibility:hidden}</style><script>try{if(!localStorage.getItem('maktaba-lang')){const r=document.documentElement;r.classList.add('nolang');addEventListener('click',e=>{if(e.target.closest('#welcome [data-lang]'))r.classList.remove('nolang')},true)}}catch(e){}</script>|" site/index.html
           echo '<style>.top{display:flex;align-items:center;gap:8px}.top>:last-child{order:-1;margin-inline-end:auto!important}</style>' >> site/index.html
+          sed -i "s|<meta charset=\"utf-8\">|&<style>html.boot{background:#F4EFFF}html.boot body{visibility:hidden}</style><script>document.documentElement.classList.add('boot');addEventListener('DOMContentLoaded',()=>document.documentElement.classList.remove('boot'))</script>|" site/index.html
       - run: |
           cat >> site/fast.js <<'EOF'
           ;(()=>{
@@ -126,6 +127,11 @@ jobs:
             x.onclick=()=>stopTimer();
             for(const id of ['nextdoc','prevdoc']){const b=$(id),go=b.onclick;b.onclick=async()=>{b.textContent='جارٍ الفتح…';await go()}}
             $('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
+            const h=document.createElement('button'),hs=document.createElement('style');
+            h.id='home';h.textContent='🏠 الواجهة الرئيسية';
+            hs.textContent='#home{display:block;width:100%;margin:0 0 8px;padding:12px;border-radius:99px;font-weight:700;position:sticky;top:8px;z-index:3}body:not(:has(#subjects[hidden])) #home{display:none}';
+            document.head.append(hs);$('library').prepend(h);
+            h.onclick=()=>{$('search').value='';if(depth>0)history.go(-depth);else{cat=ses=typ=view=null;pick='';render()}scrollTo(0,0)};
           })();
           EOF
       - uses: actions/upload-pages-artifact@v3
