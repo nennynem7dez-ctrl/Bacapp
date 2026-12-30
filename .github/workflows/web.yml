@@ -67,16 +67,16 @@ jobs:
             const b=document.createElement('button');b.id='offline';b.className='wide';
             document.getElementById('library').append(b);
             const style=document.createElement('style');style.textContent='body:has(#subjects[hidden]) #offline{display:none}';document.head.append(style);
-            const missing=async c=>{const have=new Set((await c.keys()).map(r=>r.url));return FILES.filter(u=>!have.has(new URL(u,location.href).href))};
+            const missing=async c=>{const found=await Promise.all(FILES.map(u=>c.match(u)));return FILES.filter((u,i)=>!found[i])};
             const label=async()=>{const n=(await missing(await caches.open('bac-files'))).length;b.disabled=!n;b.textContent=n?'⬇️ تحميل الكل للاستعمال دون إنترنت (نحو '+MB+' ميغابايت)':'✅ جاهز للاستعمال دون إنترنت'};
             b.onclick=async()=>{
               b.disabled=true;
               if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
               const c=await caches.open('bac-files'),list=await missing(c);
-              let got=FILES.length-list.length,bad=0;
-              const work=async()=>{while(list.length&&bad<10){const u=list.pop();try{const r=await fetch(u);if(!r.ok)throw 0;await c.put(u,r);got++}catch(e){bad++}b.textContent='جارٍ التحميل '+Math.floor(got*100/FILES.length)+'% — لا تغلق الموقع'}};
+              let got=FILES.length-list.length,bad=0,why='';
+              const work=async()=>{while(list.length&&bad<10){const u=list.pop();try{const r=await fetch(u);if(!r.ok)throw 0;await c.put(u,r);got++}catch(e){bad++;why=e&&e.name==='QuotaExceededError'?'ذاكرة المتصفح ممتلئة':'تعذّر تنزيل بعض الملفات'}b.textContent='جارٍ التحميل '+Math.floor(got*100/FILES.length)+'% — لا تغلق الموقع'}};
               await Promise.all([1,2,3,4,5,6].map(work));
-              if(got<FILES.length){b.disabled=false;b.textContent='توقف التحميل، اضغط للمتابعة'}else label();
+              const left=(await missing(c)).length;if(left){b.disabled=false;b.textContent='بقي '+left+' من '+FILES.length+' ('+(why||'الهاتف لم يحتفظ بها')+') — اضغط للمتابعة'}else label();
             };
             label();
           })();
