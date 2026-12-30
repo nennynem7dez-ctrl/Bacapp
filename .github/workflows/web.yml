@@ -28,12 +28,12 @@ jobs:
       - run: |
           cat > site/sw.js <<'EOF'
           const C='bac-${{ github.run_id }}';
-          self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','pdf.min.js','pdf.worker.min.js','icon.png'])))});
-          self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+          self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','fast.js','pdf.min.js','pdf.worker.min.js','icon.png'])))});
+          self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x!=='bac-files').map(x=>caches.delete(x)))).then(()=>clients.claim())));
           self.addEventListener('fetch',e=>{
             const q=e.request;
             if(q.method!=='GET'||!q.url.startsWith('http')||q.headers.has('range'))return;
-            e.respondWith(caches.open(C).then(async c=>(await c.match(q))||fetch(q).then(r=>{if(r.status===200)c.put(q,r.clone()).catch(()=>{});return r})));
+            e.respondWith(caches.open(/\/(pages|thumbs)\//.test(q.url)?'bac-files':C).then(async c=>(await c.match(q))||fetch(q).then(r=>{if(r.status===200)c.put(q,r.clone()).catch(()=>{});return r})));
           });
           EOF
           sed -i '0,/<\/head>/s##<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script></head>#' site/index.html
@@ -52,6 +52,35 @@ jobs:
           for p in glob.glob('site/pages/*.jpg'):
               n=os.path.basename(p); k,i=n[:-4].rsplit('-',1); m.setdefault(k,[]).append((int(i),n))
           m={k:[n for _,n in sorted(v)] for k,v in m.items()}
+          import hashlib
+          v=lambda p:p[5:]+'?v='+hashlib.md5(open(p,'rb').read()).hexdigest()[:8]
+          m={k:[v('site/pages/'+n)[6:] for n in l] for k,l in m.items()}
+          t={os.path.basename(p)[:-4]:v(p) for p in glob.glob('site/thumbs/*.jpg')}
+          files=['pages/'+n for l in m.values() for n in l]+list(t.values())
+          mb=sum(os.path.getsize('site/'+f.split('?')[0]) for f in files)//1000000
+          offline=r"""
+          const netThumb=thumbOf;
+          thumbOf=function(name){const k=name in builtin&&builtin[name].slice(0,-4);return THUMBS[k]?Promise.resolve(THUMBS[k]):netThumb(name)};
+          (()=>{
+            if(!('caches' in window))return;
+            const b=document.createElement('button');b.id='offline';b.className='wide';
+            document.getElementById('library').append(b);
+            const style=document.createElement('style');style.textContent='body:has(#subjects[hidden]) #offline{display:none}';document.head.append(style);
+            const missing=async c=>{const have=new Set((await c.keys()).map(r=>r.url));return FILES.filter(u=>!have.has(new URL(u,location.href).href))};
+            const label=async()=>{const n=(await missing(await caches.open('bac-files'))).length;b.disabled=!n;b.textContent=n?'⬇️ تحميل الكل للاستعمال دون إنترنت (نحو '+MB+' ميغابايت)':'✅ جاهز للاستعمال دون إنترنت'};
+            b.onclick=async()=>{
+              b.disabled=true;
+              if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+              const c=await caches.open('bac-files'),list=await missing(c);
+              let got=FILES.length-list.length,bad=0;
+              const work=async()=>{while(list.length&&bad<10){const u=list.pop();try{const r=await fetch(u);if(!r.ok)throw 0;await c.put(u,r);got++}catch(e){bad++}b.textContent='جارٍ التحميل '+Math.floor(got*100/FILES.length)+'% — لا تغلق الموقع'}};
+              await Promise.all([1,2,3,4,5,6].map(work));
+              if(got<FILES.length){b.disabled=false;b.textContent='توقف التحميل، اضغط للمتابعة'}else label();
+            };
+            label();
+          })();
+          """
+          head='const THUMBS=%s,FILES=%s,MB=%d;' % (json.dumps(t,separators=(',',':')),json.dumps(files,separators=(',',':')),mb)
           js='''const PAGES=%s;
           const pdfLoad=loadDoc;
           loadDoc=async function(name){
@@ -64,7 +93,7 @@ jobs:
               render:({canvasContext,viewport})=>{canvasContext.drawImage(m,0,0,viewport.width,viewport.height);return{promise:Promise.resolve()}}}}};
           };
           ''' % json.dumps(m,separators=(',',':'))
-          open('site/fast.js','w').write(js)
+          open('site/fast.js','w').write(js+head+offline)
           h=open('site/index.html').read()
           i=h.rindex('</body>') if '</body>' in h else len(h)
           h=h[:i]+'<script src="fast.js"></script>\n'+h[i:]
