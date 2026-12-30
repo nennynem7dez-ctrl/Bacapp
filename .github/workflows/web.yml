@@ -119,7 +119,7 @@ jobs:
               else if(left>0)run(left);
               else $('setup').hidden=!$('setup').hidden;
             };
-            x.onclick=()=>stopTimer();
+            x.onclick=()=>stopTimer();$('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
           })();
           EOF
       - uses: actions/upload-pages-artifact@v3
