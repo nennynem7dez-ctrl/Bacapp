@@ -429,7 +429,7 @@ li.pic .thumb{width:100%;height:auto;min-height:120px;max-height:460px;border-ra
 <div id="bacdays"><header><b>الأيام المتبقية على الباكالوريا</b><small>21 يونيو 2027</small></header>
 <div class="days"><strong id="bac-d"></strong><span>يومًا</span></div>
 <div class="cells"><div><strong id="bac-h"></strong><span>ساعات</span></div><div><strong id="bac-m"></strong><span>دقائق</span></div><div><strong id="bac-s"></strong><span>ثوانٍ</span></div></div></div>
-<div class="tabs" id="subjects" dir="ltr"><button data-c="sn"><span>Sciences naturelles</span><i></i></button><button data-c="math"><span>Mathematics</span><i></i></button><button data-c="pc"><span>Physique</span><i></i></button><button data-c="isl">التربية الإسلامية</button><button data-c="ar">العربية</button><button data-c="fr">Français</button><button data-c="en">English</button></div>
+<div class="tabs" id="subjects" dir="ltr"><button data-c="pc"><span>Physique</span><i></i></button><button data-c="math"><span>Mathematics</span><i></i></button><button data-c="sn"><span>Sciences naturelles</span><i></i></button><button data-c="isl">التربية الإسلامية</button><button data-c="ar">العربية</button><button data-c="fr">Français</button><button data-c="en">English</button></div>
 <div class="tabs" id="sessions" dir="ltr"><button data-s="n">Sessions normales</button><button data-s="c">Sessions complémentaires</button></div>
 <div class="tabs" id="types"><button data-t="e">الامتحان</button><button data-t="r">التصحيح</button></div>
 <section id="dashboard" aria-label="ملخص المكتبة">
@@ -1136,18 +1136,24 @@ if(saved)apply(saved);else show();
 })();
 </script>
 <style>
-#bacdays{margin:0 0 12px;padding:14px;border-radius:28px;text-align:center;color:#fff;background:linear-gradient(145deg,#7c5ce0,#4f3aaa);border:1px solid #ffffff59;box-shadow:0 8px 22px #4c388c2e,inset 0 1px 0 #ffffff59}
+#bacdays{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:6px;align-items:center;margin:0 0 10px;padding:10px 14px;border-radius:22px;color:#2a2350;background:linear-gradient(135deg,#ffffffe6,#ffffffa8);border:1px solid #fff;box-shadow:0 6px 18px #3c2d7814,inset 0 1px 0 #fff}
 #bacdays[hidden]{display:none}
-#bacdays header{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.9rem}
-#bacdays small{padding:2px 10px;border-radius:99px;background:#ffffff2e;white-space:nowrap}
+#bacdays header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.8rem}
+#bacdays small{opacity:.65;white-space:nowrap}
 #bacdays strong{font-variant-numeric:tabular-nums}
-#bacdays .days{display:flex;justify-content:center;align-items:baseline;gap:8px;margin:4px 0 8px}
-#bacdays .days strong{font-size:3.4rem;line-height:1.2}
-#bacdays .cells{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-#bacdays .cells>div{padding:5px;border-radius:16px;background:#ffffff24;border:1px solid #ffffff38}
-#bacdays .cells strong{display:block;font-size:1.25rem}
-#bacdays .cells span{font-size:.72rem}
-#subjects button{box-shadow:0 4px 12px #3c2d7814!important}
+#bacdays .days{display:flex;align-items:baseline;gap:5px}
+#bacdays .days strong{font-size:2.1rem;line-height:1.1;color:#5b3fc4}
+#bacdays .days span{font-size:.75rem}
+#bacdays .cells{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#bacdays .cells>div{padding:3px;border-radius:12px;text-align:center;background:#ffffffb3;border:1px solid #fff;box-shadow:0 2px 6px #3c2d780f}
+#bacdays .cells strong{display:block;font-size:.98rem;line-height:1.3}
+#bacdays .cells span{display:block;font-size:.65rem;opacity:.7}
+:root[data-theme="dark"] #bacdays{color:#fff;background:linear-gradient(135deg,#ffffff2e,#ffffff14);border-color:#ffffff40;box-shadow:inset 0 1px 0 #ffffff40}
+:root[data-theme="dark"] #bacdays .days strong{color:#fff}
+:root[data-theme="dark"] #bacdays .cells>div{background:#ffffff1a;border-color:#ffffff2e}
+/* soft subject colours */
+:root #subjects#subjects#subjects button{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 68%),linear-gradient(135deg,light-dark(#ffffffd9,#ffffff1c),light-dark(#ffffff99,#ffffff0a))!important;border:1px solid color-mix(in srgb,var(--accent) 20%,light-dark(#fff,#ffffff26))!important;border-bottom:1px solid color-mix(in srgb,var(--accent) 20%,light-dark(#fff,#ffffff26))!important;box-shadow:0 5px 16px color-mix(in srgb,var(--accent) 14%,transparent)!important}
+:root #subjects#subjects#subjects button::before{box-shadow:0 0 16px color-mix(in srgb,var(--accent) 28%,transparent)!important}
 </style>
 <script>
 (()=>{
@@ -1158,5 +1164,14 @@ if(saved)apply(saved);else show();
   tick();setInterval(tick,1000);
 })();
 </script>
+<style>
+/* realistic glass */
+#library::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 12% 22%,light-dark(#a9c6ff99,#3b5bdb55),transparent 42%),radial-gradient(circle at 92% 46%,light-dark(#d9b8ff8c,#7c3aed4d),transparent 44%),radial-gradient(circle at 18% 78%,light-dark(#9fe6dc8c,#0d948844),transparent 42%),radial-gradient(circle at 85% 96%,light-dark(#ffc2d98c,#be185d3d),transparent 40%)}
+:root #subjects#subjects#subjects button,:root #library #bacdays{position:relative;isolation:isolate;-webkit-backdrop-filter:blur(16px) saturate(180%)!important;backdrop-filter:blur(16px) saturate(180%)!important;border:1px solid light-dark(#ffffffd9,#ffffff33)!important;box-shadow:inset 0 1.5px 0 light-dark(#fff,#ffffff66),inset 0 -1px 0 light-dark(#ffffff99,#ffffff1f),inset 0 0 18px light-dark(#ffffff80,#ffffff0f),0 10px 24px light-dark(#3c2d7821,#0000008c)!important}
+:root #subjects#subjects#subjects button{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 66%),linear-gradient(135deg,light-dark(#ffffffa8,#ffffff24) 0%,light-dark(#ffffff47,#ffffff0d) 45%,light-dark(#ffffff2e,#ffffff08) 65%,light-dark(#ffffff73,#ffffff1a) 100%)!important}
+:root #library #bacdays{background:linear-gradient(135deg,light-dark(#ffffffc7,#ffffff2b),light-dark(#ffffff66,#ffffff0f) 50%,light-dark(#ffffff99,#ffffff1f))!important}
+:root #library #bacdays::after,:root #subjects#subjects#subjects button i{pointer-events:none}
+:root #library #bacdays::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:linear-gradient(115deg,transparent 30%,light-dark(#ffffff80,#ffffff17) 45%,transparent 60%)}
+</style>
 </body>
 </html>
