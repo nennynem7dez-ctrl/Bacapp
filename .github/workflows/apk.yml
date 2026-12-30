@@ -24,7 +24,6 @@ jobs:
           ln -s BacApp/app/src/main/assets site
           mkdir site/thumbs
           for f in site/pdf/*.pdf; do pdftoppm -jpeg -f 1 -l 1 -singlefile -scale-to-x 440 -scale-to-y -1 -jpegopt quality=70 "$f" "site/thumbs/$(basename "$f" .pdf)"; done
-          sed -i "s#img.className='thumb';img.alt='';#&img.loading='lazy';#" site/index.html
           sed -i 's#rel="stylesheet">#rel="stylesheet" media="print" onload="this.media=\x27all\x27">#' site/index.html
           sed -i 's#duration:420#duration:220#g;s#duration:380#duration:200#g;s#duration:360#duration:200#g;s#,420)#,220)#g;s#,380)#,200)#g;s#,360)#,200)#g' site/index.html
           cat > fast.py <<'PY'
@@ -64,6 +63,10 @@ jobs:
           PY
           python3 fast.py
           sed -i "s#<meta charset=\"utf-8\">#&<script>try{const t=localStorage.getItem('maktaba-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>#" site/index.html
+          sed -i 's#Math.min(2200,Math.max(1400,screen.width\*devicePixelRatio\*1.8))#1300#' site/index.html
+          echo '<style>.thumb{filter:none!important;box-shadow:none!important}body::before{display:none!important}</style>' >> site/index.html
+          sed -i "s|<meta charset=\"utf-8\">|&<style>html.nolang body>:not(#welcome){visibility:hidden}</style><script>try{if(!localStorage.getItem('maktaba-lang')){const r=document.documentElement;r.classList.add('nolang');addEventListener('click',e=>{if(e.target.closest('#welcome [data-lang]'))r.classList.remove('nolang')},true)}}catch(e){}</script>|" site/index.html
+          echo '<style>.top{display:flex;align-items:center;gap:8px}.top>:last-child{order:-1;margin-inline-end:auto!important}</style>' >> site/index.html
           rm -r BacApp/app/src/main/assets/pdf
       - run: |
           cat >> site/fast.js <<'EOF'
@@ -87,5 +90,14 @@ jobs:
             $('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
           })();
           EOF
+      - name: start-screen
+        run: |
+          cd BacApp/app/src/main
+          mkdir -p res/values
+          echo '<resources><color name="start">#0C3B35</color><style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/start</item></style></resources>' > res/values/start.xml
+          sed -i 's#@android:style/Theme.DeviceDefault.NoActionBar#@style/AppTheme#' AndroidManifest.xml
+          sed -i 's#else super.onBackPressed();#else moveTaskToBack(true);#' java/mr/nenni/bac/MainActivity.java
+          sed -i 's#smallestScreenSize|screenLayout"#smallestScreenSize|screenLayout|uiMode" android:launchMode="singleTask"#' AndroidManifest.xml
+          sed -i 's#web = new WebView(this);#&\n        web.setBackgroundColor(0xFF0C3B35);#' java/mr/nenni/bac/MainActivity.java
       - run: cd BacApp && gradle assembleDebug
       - run: gh release upload v1 BacApp/app/build/outputs/apk/debug/app-debug.apk --clobber
