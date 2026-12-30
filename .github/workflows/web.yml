@@ -25,6 +25,20 @@ jobs:
           sed -i 's#<script src="pdf.worker.min.js"></script>#<script>pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js"</script>#' site/index.html
           sed -i "s#function thumbOf(name){#&if(name in builtin)return Promise.resolve('thumbs/'+builtin[name].replace('.pdf','.jpg'));#" site/index.html
           sed -i "s#img.className='thumb';img.alt='';#&img.loading='lazy';#" site/index.html
+      - run: |
+          cat > site/sw.js <<'EOF'
+          const C='bac-${{ github.run_id }}';
+          self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','pdf.min.js','pdf.worker.min.js','icon.png'])))});
+          self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+          self.addEventListener('fetch',e=>{
+            const q=e.request;
+            if(q.method!=='GET'||!q.url.startsWith('http')||q.headers.has('range'))return;
+            e.respondWith(caches.open(C).then(async c=>(await c.match(q))||fetch(q).then(r=>{if(r.status===200)c.put(q,r.clone()).catch(()=>{});return r})));
+          });
+          EOF
+          sed -i '0,/<\/head>/s##<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script></head>#' site/index.html
+          sed -i 's#rel="stylesheet">#rel="stylesheet" media="print" onload="this.media=\x27all\x27">#' site/index.html
+          sed -i 's#duration:420#duration:220#g;s#duration:380#duration:200#g;s#duration:360#duration:200#g;s#,420)#,220)#g;s#,380)#,200)#g;s#,360)#,200)#g' site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
