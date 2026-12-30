@@ -17,5 +17,52 @@ jobs:
         with:
           gradle-version: '8.7'
       - run: gh release download v1 --pattern BacApp.zip
-      - run: unzip -q BacApp.zip && cd BacApp && gradle assembleDebug
+      - run: unzip -q BacApp.zip
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: smooth
+        run: |
+          ln -s BacApp/app/src/main/assets site
+          mkdir site/thumbs
+          for f in site/pdf/*.pdf; do pdftoppm -jpeg -f 1 -l 1 -singlefile -scale-to-x 440 -scale-to-y -1 -jpegopt quality=70 "$f" "site/thumbs/$(basename "$f" .pdf)"; done
+          sed -i "s#img.className='thumb';img.alt='';#&img.loading='lazy';#" site/index.html
+          sed -i 's#rel="stylesheet">#rel="stylesheet" media="print" onload="this.media=\x27all\x27">#' site/index.html
+          sed -i 's#duration:420#duration:220#g;s#duration:380#duration:200#g;s#duration:360#duration:200#g;s#,420)#,220)#g;s#,380)#,200)#g;s#,360)#,200)#g' site/index.html
+          cat > fast.py <<'PY'
+          import glob,json,os,subprocess
+          from concurrent.futures import ThreadPoolExecutor
+          os.makedirs('site/pages',exist_ok=True)
+          def one(f):
+              k=os.path.basename(f)[:-4]
+              subprocess.run(['pdftoppm','-jpeg','-jpegopt','quality=72','-scale-to-x','1300','-scale-to-y','-1',f,'site/pages/'+k],check=True)
+          with ThreadPoolExecutor(4) as x: list(x.map(one,glob.glob('site/pdf/*.pdf')))
+          m={}
+          for p in glob.glob('site/pages/*.jpg'):
+              n=os.path.basename(p); k,i=n[:-4].rsplit('-',1); m.setdefault(k,[]).append((int(i),n))
+          m={k:[n for _,n in sorted(v)] for k,v in m.items()}
+          js='''const PAGES=%s;
+          const pdfLoad=loadDoc;
+          loadDoc=async function(name){
+            const list=name in builtin&&PAGES[builtin[name].slice(0,-4)];
+            if(!list)return pdfLoad(name);
+            const get=i=>new Promise((ok,no)=>{const m=new Image();m.onload=()=>ok(m);m.onerror=no;m.src='pages/'+list[i-1]});
+            await get(1);
+            return {numPages:list.length,loadingTask:{destroy(){}},getPage:async i=>{const m=await get(i);return{
+              getViewport:({scale})=>({width:m.naturalWidth*scale,height:m.naturalHeight*scale}),
+              render:({canvasContext,viewport})=>{canvasContext.drawImage(m,0,0,viewport.width,viewport.height);return{promise:Promise.resolve()}}}}};
+          };
+          ''' % json.dumps(m,separators=(',',':'))
+          t={os.path.basename(p)[:-4] for p in glob.glob('site/thumbs/*.jpg')}
+          js+='''const THUMBS=new Set(%s),netThumb=thumbOf;
+          thumbOf=function(name){const k=name in builtin&&builtin[name].slice(0,-4);return THUMBS.has(k)?Promise.resolve('thumbs/'+k+'.jpg'):netThumb(name)};
+          ''' % json.dumps(sorted(t))
+          open('site/fast.js','w').write(js)
+          h=open('site/index.html').read()
+          i=h.rindex('</body>') if '</body>' in h else len(h)
+          h=h[:i]+'<script src="fast.js"></script>\n'+h[i:]
+          h=h.replace('for(const el of reader.children)if(','for(const el of [])if(')
+          open('site/index.html','w').write(h)
+          PY
+          python3 fast.py
+          rm -r BacApp/app/src/main/assets/pdf
+      - run: cd BacApp && gradle assembleDebug
       - run: gh release upload v1 BacApp/app/build/outputs/apk/debug/app-debug.apk --clobber
