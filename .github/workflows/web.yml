@@ -24,7 +24,6 @@ jobs:
       - run: |
           sed -i 's#<script src="pdf.worker.min.js"></script>#<script>pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js"</script>#' site/index.html
           sed -i "s#function thumbOf(name){#&if(name in builtin)return Promise.resolve('thumbs/'+builtin[name].replace('.pdf','.jpg'));#" site/index.html
-          sed -i "s#img.className='thumb';img.alt='';#&img.loading='lazy';#" site/index.html
       - run: |
           cat > site/sw.js <<'EOF'
           const C='bac-${{ github.run_id }}';
@@ -102,6 +101,10 @@ jobs:
           PY
           python3 fast.py
           sed -i "s#<meta charset=\"utf-8\">#&<script>try{const t=localStorage.getItem('maktaba-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>#" site/index.html
+          sed -i 's#Math.min(2200,Math.max(1400,screen.width\*devicePixelRatio\*1.8))#1300#' site/index.html
+          echo '<style>.thumb{filter:none!important;box-shadow:none!important}body::before{display:none!important}</style>' >> site/index.html
+          sed -i "s|<meta charset=\"utf-8\">|&<style>html.nolang body>:not(#welcome){visibility:hidden}</style><script>try{if(!localStorage.getItem('maktaba-lang')){const r=document.documentElement;r.classList.add('nolang');addEventListener('click',e=>{if(e.target.closest('#welcome [data-lang]'))r.classList.remove('nolang')},true)}}catch(e){}</script>|" site/index.html
+          echo '<style>.top{display:flex;align-items:center;gap:8px}.top>:last-child{order:-1;margin-inline-end:auto!important}</style>' >> site/index.html
       - run: |
           cat >> site/fast.js <<'EOF'
           ;(()=>{
@@ -120,7 +123,9 @@ jobs:
               else if(left>0)run(left);
               else $('setup').hidden=!$('setup').hidden;
             };
-            x.onclick=()=>stopTimer();$('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
+            x.onclick=()=>stopTimer();
+            for(const id of ['nextdoc','prevdoc']){const b=$(id),go=b.onclick;b.onclick=async()=>{b.textContent='جارٍ الفتح…';await go()}}
+            $('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
           })();
           EOF
       - uses: actions/upload-pages-artifact@v3
