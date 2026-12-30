@@ -20,7 +20,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: |
           mkdir site/thumbs
-          for f in site/pdf/*.pdf; do pdftoppm -jpeg -f 1 -l 1 -singlefile -scale-to-x 440 -scale-to-y -1 -jpegopt quality=70 "$f" "site/thumbs/$(basename "$f" .pdf)"; done
+          for f in site/pdf/*.pdf; do pdftoppm -jpeg -f 1 -l 1 -singlefile -scale-to-x 900 -scale-to-y -1 -jpegopt quality=80 "$f" "site/thumbs/$(basename "$f" .pdf)"; done
       - run: |
           sed -i 's#<script src="pdf.worker.min.js"></script>#<script>pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js"</script>#' site/index.html
           sed -i "s#function thumbOf(name){#&if(name in builtin)return Promise.resolve('thumbs/'+builtin[name].replace('.pdf','.jpg'));#" site/index.html
@@ -100,6 +100,8 @@ jobs:
           open('site/index.html','w').write(h)
           PY
           python3 fast.py
+          sed -i "s~<meta charset=\"utf-8\">~&<script>try{document.documentElement.dataset.theme=localStorage.getItem('maktaba-theme')||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>~" site/index.html
+          sed -i 's#<div id="tools">#<div id="tools" hidden>#;s#id="sessions"#id="sessions" hidden#;s#id="types"#id="types" hidden#;s#id="books"#id="books" hidden#' site/index.html
           sed -i "s#<meta charset=\"utf-8\">#&<script>try{const t=localStorage.getItem('maktaba-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>#" site/index.html
           sed -i 's#Math.min(2200,Math.max(1400,screen.width\*devicePixelRatio\*1.8))#1300#' site/index.html
           echo '<style>.thumb{filter:none!important;box-shadow:none!important}body::before{display:none!important}</style>' >> site/index.html
@@ -128,9 +130,9 @@ jobs:
             for(const id of ['nextdoc','prevdoc']){const b=$(id),go=b.onclick;b.onclick=async()=>{b.textContent='جارٍ الفتح…';await go()}}
             $('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
             const h=document.createElement('button'),hs=document.createElement('style');
-            h.id='home';h.textContent='🏠 الواجهة الرئيسية';
-            hs.textContent='#home{display:block;width:100%;margin:0 0 8px;padding:12px;border-radius:99px;font-weight:700;position:sticky;top:8px;z-index:3}body:not(:has(#subjects[hidden])) #home{display:none}';
-            document.head.append(hs);$('library').prepend(h);
+            h.id='home';h.textContent='🏠';h.title='الواجهة الرئيسية';h.setAttribute('aria-label','الواجهة الرئيسية');
+            hs.textContent='#home{flex:none;width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:1.3rem}body:not(:has(#subjects[hidden])) #home{display:none}';
+            document.head.append(hs);$('up').after(h);
             h.onclick=()=>{$('search').value='';if(depth>0)history.go(-depth);else{cat=ses=typ=view=null;pick='';render()}scrollTo(0,0)};
           })();
           EOF
