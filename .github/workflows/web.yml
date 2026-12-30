@@ -101,6 +101,27 @@ jobs:
           open('site/index.html','w').write(h)
           PY
           python3 fast.py
+      - run: |
+          cat >> site/fast.js <<'EOF'
+          ;(()=>{
+            const t=$('timer'),x=document.createElement('button'),css=document.createElement('style');
+            x.id='tstop';x.className='wide';x.textContent='✕ إنهاء المؤقت';x.hidden=true;$('full').after(x);
+            css.textContent='#tstop[hidden],#reader:is(.full,.zoomed,.pinched)>#tstop{display:none!important}';document.head.append(css);
+            let left=0,end=0;
+            const clock=s=>two(Math.floor(s/3600))+':'+two(Math.floor(s/60)%60)+':'+two(s%60);
+            const show=()=>{const s=Math.ceil((end-Date.now())/1000);if(s<=0)return timeUp();t.textContent='إيقاف '+clock(s)};
+            const run=ms=>{end=Date.now()+ms;left=0;clearInterval(tick);tick=setInterval(show,500);show()};
+            const stop=stopTimer,start=startTimer;
+            stopTimer=function(){left=0;x.hidden=true;stop()};
+            startTimer=function(min){start(min);if(tick){run(Math.min(600,Math.floor(+min))*60000);x.hidden=false}};
+            t.onclick=()=>{
+              if(tick){left=end-Date.now();clearInterval(tick);tick=null;t.textContent='متابعة '+clock(Math.ceil(left/1000))}
+              else if(left>0)run(left);
+              else $('setup').hidden=!$('setup').hidden;
+            };
+            x.onclick=()=>stopTimer();
+          })();
+          EOF
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
