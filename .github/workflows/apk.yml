@@ -67,6 +67,7 @@ jobs:
           echo '<style>.thumb{filter:none!important;box-shadow:none!important}body::before{display:none!important}</style>' >> site/index.html
           sed -i "s|<meta charset=\"utf-8\">|&<style>html.nolang body>:not(#welcome){visibility:hidden}</style><script>try{if(!localStorage.getItem('maktaba-lang')){const r=document.documentElement;r.classList.add('nolang');addEventListener('click',e=>{if(e.target.closest('#welcome [data-lang]'))r.classList.remove('nolang')},true)}}catch(e){}</script>|" site/index.html
           echo '<style>.top{display:flex;align-items:center;gap:8px}.top>:last-child{order:-1;margin-inline-end:auto!important}</style>' >> site/index.html
+          sed -i "s|<meta charset=\"utf-8\">|&<style>html.boot{background:#F4EFFF}html.boot body{visibility:hidden}</style><script>document.documentElement.classList.add('boot');addEventListener('DOMContentLoaded',()=>document.documentElement.classList.remove('boot'))</script>|" site/index.html
           rm -r BacApp/app/src/main/assets/pdf
       - run: |
           cat >> site/fast.js <<'EOF'
@@ -88,16 +89,21 @@ jobs:
             };
             x.onclick=()=>stopTimer();
             $('timer').after($('full'));$('full').after(x);css.textContent+='#tstop{margin-top:8px;border-radius:99px!important}';
+            const h=document.createElement('button'),hs=document.createElement('style');
+            h.id='home';h.textContent='🏠 الواجهة الرئيسية';
+            hs.textContent='#home{display:block;width:100%;margin:0 0 8px;padding:12px;border-radius:99px;font-weight:700;position:sticky;top:8px;z-index:3}body:not(:has(#subjects[hidden])) #home{display:none}';
+            document.head.append(hs);$('library').prepend(h);
+            h.onclick=()=>{$('search').value='';if(depth>0)history.go(-depth);else{cat=ses=typ=view=null;pick='';render()}scrollTo(0,0)};
           })();
           EOF
       - name: start-screen
         run: |
           cd BacApp/app/src/main
           mkdir -p res/values
-          echo '<resources><color name="start">#0C3B35</color><style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/start</item></style></resources>' > res/values/start.xml
+          echo '<resources><color name="start">#F4EFFF</color><style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/start</item></style></resources>' > res/values/start.xml
           sed -i 's#@android:style/Theme.DeviceDefault.NoActionBar#@style/AppTheme#' AndroidManifest.xml
           sed -i 's#else super.onBackPressed();#else moveTaskToBack(true);#' java/mr/nenni/bac/MainActivity.java
           sed -i 's#smallestScreenSize|screenLayout"#smallestScreenSize|screenLayout|uiMode" android:launchMode="singleTask"#' AndroidManifest.xml
-          sed -i 's#web = new WebView(this);#&\n        web.setBackgroundColor(0xFF0C3B35);#' java/mr/nenni/bac/MainActivity.java
+          sed -i 's#web = new WebView(this);#&\n        web.setBackgroundColor(0xFFF4EFFF);#' java/mr/nenni/bac/MainActivity.java
       - run: cd BacApp && gradle assembleDebug
       - run: gh release upload v1 BacApp/app/build/outputs/apk/debug/app-debug.apk --clobber
