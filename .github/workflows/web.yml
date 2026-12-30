@@ -10,10 +10,12 @@ jobs:
     environment:
       name: github-pages
     steps:
+      - uses: actions/checkout@v4
       - run: gh release download v1 -p BacApp.zip -R ${{ github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
       - run: unzip -q BacApp.zip && cp -r BacApp/app/src/main/assets site
+      - run: cp index.html site/index.html
       - run: cp BacApp/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png site/icon.png
       - run: for f in pdf.min.js pdf.worker.min.js; do curl -fsSL -o site/$f https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/$f; done
       - run: sed -i '0,/<\/head>/s##<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="الباكالوريا"></head>#' site/index.html
@@ -134,63 +136,6 @@ jobs:
             hs.textContent='#home{flex:none;width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:1.3rem}body:not(:has(#subjects[hidden])) #home{display:none}';
             document.head.append(hs);$('up').after(h);
             h.onclick=()=>{$('search').value='';if(depth>0)history.go(-depth);else{cat=ses=typ=view=null;pick='';render()}scrollTo(0,0)};
-          })();
-          EOF
-      - run: |
-          cat >> site/fast.js <<'EOF'
-          ;(()=>{
-            const s=document.getElementById('subjects'),lib=document.getElementById('library');if(!s||!lib)return;
-            const box=document.createElement('div');box.id='bacdays';
-            box.innerHTML='<b>الوقت المتبقي على الباكالوريا</b><small>الاثنين 21 يونيو 2027</small><div class="cells">'+['يوم','ساعة','دقيقة','ثانية'].map(n=>'<div><strong></strong><span>'+n+'</span></div>').join('')+'</div>';
-            const css=document.createElement('style');
-            css.textContent=`
-              #bacdays{margin:12px 0 18px;padding:18px 14px 14px;border-radius:28px;direction:rtl;text-align:center;
-                background:linear-gradient(145deg,rgba(255,255,255,.7),rgba(167,139,250,.2));border:1px solid rgba(255,255,255,.8);
-                box-shadow:0 10px 30px rgba(76,56,140,.12),inset 0 1px 0 #fff;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
-              #bacdays b{display:block;font-size:1.05rem}
-              #bacdays small{display:block;opacity:.65;margin-bottom:12px}
-              #bacdays .cells{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px}
-              #bacdays .cells>div{padding:10px 2px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85)}
-              #bacdays strong{display:block;font-size:1.7rem;line-height:1.2;font-variant-numeric:tabular-nums}
-              #bacdays .cells>div:first-child{background:#6D4FD0;border-color:#6D4FD0;color:#fff}
-              #bacdays span{font-size:.75rem;opacity:.8}
-              html[data-theme="dark"] #bacdays{background:linear-gradient(145deg,rgba(255,255,255,.1),rgba(167,139,250,.14));border-color:rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.35)}
-              html[data-theme="dark"] #bacdays .cells>div:not(:first-child){background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
-              body:has(#subjects[hidden]) #bacdays{display:none}
-              #subjects>*{box-shadow:0 4px 12px rgba(60,45,120,.08)!important}
-              .marks-src{display:none!important}
-              #marks{display:flex;gap:10px;margin:10px 0}
-              #marks[hidden]{display:none}
-              #marks button{flex:1;margin:0;border-radius:99px}
-            `;
-            document.head.append(css);s.before(box);
-            const num=box.querySelectorAll('strong');
-            const tick2=()=>{
-              let t=Math.max(0,Math.floor((new Date(2027,5,21)-Date.now())/1000));
-              [Math.floor(t/86400),Math.floor(t/3600)%24,Math.floor(t/60)%60,t%60].forEach((v,i)=>num[i].textContent=i?String(v).padStart(2,'0'):v);
-            };
-            tick2();setInterval(tick2,1000);
-            const bar=document.createElement('div');bar.id='marks';bar.hidden=true;s.after(bar);
-            const kinds=[/المفضل|favori/i,/تمت المراجعة|المراجَعة|révisé|reviewed/i],src=[];
-            const sync=()=>{
-              const home=!s.hidden;
-              for(const el of lib.querySelectorAll('button,a,[role="button"],[role="tab"]')){
-                if(el.closest('#marks,#subjects'))continue;
-                const text=el.textContent.trim(),i=text.length<30?kinds.findIndex(k=>k.test(text)):-1;
-                if(i<0)continue;
-                if(home)src[i]=el;
-                if(src[i]===el&&!el.classList.contains('marks-src'))el.classList.add('marks-src');
-              }
-              const first=!home&&cat!=null&&ses==null&&typ==null&&!view;
-              if(bar.hidden===first)bar.hidden=!first;
-              if(first&&!bar.children.length)src.forEach(el=>{
-                const b=document.createElement('button');b.className=el.className.replace('marks-src','');
-                b.textContent=el.textContent.trim();b.onclick=()=>el.click();bar.append(b);
-              });
-              if(!first&&bar.children.length)bar.replaceChildren();
-            };
-            new MutationObserver(sync).observe(lib,{subtree:true,childList:true,attributes:true});
-            sync();
           })();
           EOF
       - uses: actions/upload-pages-artifact@v3
