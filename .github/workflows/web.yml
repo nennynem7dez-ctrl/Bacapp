@@ -136,6 +136,35 @@ jobs:
             h.onclick=()=>{$('search').value='';if(depth>0)history.go(-depth);else{cat=ses=typ=view=null;pick='';render()}scrollTo(0,0)};
           })();
           EOF
+      - run: |
+          cat >> site/fast.js <<'EOF'
+          ;(()=>{
+            const s=document.getElementById('subjects');if(!s)return;
+            const box=document.createElement('div');box.id='bacdays';
+            box.innerHTML='<div><b>الأيام المتبقية على الباكالوريا</b><small>اليوم الأول: 21 يونيو 2027</small></div><strong></strong>';
+            const css=document.createElement('style');
+            css.textContent=`
+              #bacdays{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px;padding:16px 20px;border-radius:24px;direction:rtl;text-align:right;
+                background:linear-gradient(135deg,rgba(255,255,255,.55),rgba(167,139,250,.18));
+                border:1px solid rgba(255,255,255,.6);
+                box-shadow:0 8px 28px rgba(76,56,140,.14),inset 0 1px 0 rgba(255,255,255,.7);
+                backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+              #bacdays small{display:block;margin-top:4px;opacity:.65}
+              #bacdays strong{font-size:2.8rem;line-height:1;font-variant-numeric:tabular-nums}
+              html[data-theme="dark"] #bacdays{background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(167,139,250,.14));border-color:rgba(255,255,255,.16);box-shadow:0 8px 28px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12)}
+              body:has(#subjects[hidden]) #bacdays{display:none}
+              #subjects>*{filter:saturate(.55);box-shadow:0 4px 14px rgba(40,30,80,.07)!important}
+            `;
+            document.head.append(css);s.before(box);
+            const update=()=>{
+              const n=new Date();
+              const d=Math.round((Date.UTC(2027,5,21)-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5);
+              box.querySelector('strong').textContent=d>0?d:d===0?'اليوم':'✓';
+            };
+            update();setInterval(update,60000);
+            document.addEventListener('visibilitychange',update);
+          })();
+          EOF
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
