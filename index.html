@@ -1482,26 +1482,23 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     add('div','msg me',q);const wait=add('div','msg','… يكتب');down();
     busy=true;send.disabled=true;text.value='';text.style.height='';
     mic&&mic.stop();wait.classList.add('wait');
-    const found=await (isMix(q)?fromExams:fromBooks)(q,wait);
+    const prev=[...history].reverse().find(m=>m.role==='user'),more=prev&&/اكثر|وضح|ما فهمت|لم افهم|مثال|encore|plus de|explique/.test(norm(q))&&q.length<60;
+    const found=await (isMix(q)?fromExams:fromBooks)(more?prev.content+' '+q:q,wait);
     if(found.mix&&!found.top.length){
       wait.classList.remove('wait');busy=false;send.disabled=false;
       wait.textContent=found.few?'اكتب أسماء الدروس اللي راجعت، مثلا: نبغي bac فيه الأسترة والمعايرة.':found.unreadable?'ما گدّيت نقرا نص امتحانات هذي المادة.':found.partial?'ما لگيت بعد، ما كمّلت قراءة الامتحانات. أعد السؤال.':'ما لگيت امتحان فيه الدروس ذي. جرّب أسماءها بالفرنسية.';
       return;
     }
+    if(!found.mix&&!found.top.length){
+      wait.classList.remove('wait');busy=false;send.disabled=false;
+      wait.textContent=found.unreadable?'ما گدّيت نقرا نص كتب هذي المادة.':found.partial?'مازلت نقرا في الكتب. أعد السؤال بعد شوي.':'أنا لا أعرف. أستطيع الإجابة فقط على ما في الدروس.';
+      return;
+    }
     let ctx='';
     if(found.mix)ctx='\n\nالطالب يريد امتحان باك للتطبيق على ما راجع. هذه صفحات من امتحانات تحتوي كلمات دروسه، وقد يكون كل درس في صفحة من نفس الامتحان. لا تعط الحل ما لم يطلبه. اذكر اسم الامتحان ورقم الصفحة، وقل أي تمرين يخص دروسه. لا تخترع.\n'+found.top.map(h=>h.name.replace(/\.pdf$/i,'')+' — ص '+h.page+': '+h.text.slice(0,950)).join('\n');
-    else if(found.top.length)ctx='\n\nمقتطفات من كتب التطبيق. إن كان فيها الجواب فاعتمد عليها واذكر رقم المقتطف وانقل منه الجملة التي تدل على الجواب كما هي، وإلا فقل بوضوح إن الجواب من معرفتك العامة. لا تخترع قوانين أو أرقاما. ابدأ بالجواب مباشرة وباختصار، بحسب لغة الجواب المطلوبة أدناه.\n'+found.top.map((h,i)=>'['+(i+1)+'] '+h.text.slice(0,Math.max(300,Math.floor((3500-q.length)/found.top.length)))).join('\n');
+    else if(found.top.length)ctx='\n\nمقتطفات من كتب التطبيق. أنت مساعد دراسة فقط. أجب حصرا من هذه المقتطفات ولا تستعمل معرفتك العامة. إن كان السؤال خارج الدراسة أو لا جواب له في المقتطفات فقل فقط: أنا لا أعرف، أستطيع الإجابة فقط على ما في الدروس. ابدأ باسم الدرس إن ظهر في المقتطفات، ثم أجب باختصار دون مقدمات. اذكر رقم المقتطف وانقل منه الجملة التي تدل على الجواب كما هي، ولا تخترع قوانين أو أرقاما. ابدأ بالجواب مباشرة وباختصار، بحسب لغة الجواب المطلوبة أدناه.\n'+found.top.map((h,i)=>'['+(i+1)+'] '+h.text.slice(0,Math.max(300,Math.floor((1800-q.length)/found.top.length)))).join('\n');
     else if(name)ctx='\n\n(أراجع ملف '+name+')';
     wait.textContent='… يكتب';
-    history.push({role:'user',content:q});
-    const HS='\n\n(لغة الجواب: إن كان السؤال بالفرنسية فأجب بفرنسية سليمة وواضحة. إن طلب الطالب الفصحى فأجب بعربية فصحى سليمة. غير ذلك أجب بالحسانية الموريتانية الطبيعية، لا بالمغربية ولا الجزائرية، واستعمل كلمات مثل: شنهو، علاش، كيفاش، هون، ياسر، شوي، لاهي (للمستقبل)، ماهو (للنفي)، نگد (أستطيع). اكتب جملا قصيرة بإملاء صحيح ولا تخلط اللغات، إلا المصطلحات العلمية فاكتبها كما في الكتاب.)';
-    try{
-      const ask=()=>fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[...history.slice(-5,-1),{role:'user',content:(q+ctx).slice(0,3900-HS.length)+HS}]}),signal:AbortSignal.timeout(30000)});
-      let r=await ask().catch(()=>null);
-      if(!r||r.status>=500)r=await ask();
-      const d=await r.json();
-      if(!r.ok||!d.text)throw 0;
-      wait.textContent=d.text;history.push({role:'assistant',content:d.text});
       const extra=[];
       for(const h of found.top){
         const c=document.createElement('button');c.type='button';c.className='src';c.dir='auto';
@@ -1509,10 +1506,20 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
         const x=norm(h.text),at=words(q).map(k=>x.indexOf(k.replace(/^(وال|بال|ال)(?=.{3})/,''))).filter(i=>i>=0),from=at.length?Math.max(0,Math.min(...at)-80):0;
         const d=note('الدليل: «'+(from?'… ':'')+h.text.slice(from,from+300).trim()+' …»');d.style.cursor='pointer';d.style.textDecoration='underline';d.tabIndex=0;d.setAttribute('role','button');d.onclick=c.onclick;d.onkeydown=e=>{if(e.key==='Enter')c.onclick()};extra.push(d,c);
       }
+    log.append(...extra.splice(0));down();
+    history.push({role:'user',content:q});
+    const HS='\n\n(لغة الجواب: إن كان السؤال بالفرنسية فأجب بفرنسية سليمة وواضحة. إن طلب الطالب الفصحى فأجب بعربية فصحى سليمة. غير ذلك أجب بالحسانية الموريتانية الطبيعية، لا بالمغربية ولا الجزائرية، واستعمل كلمات مثل: شنهو، علاش، كيفاش، هون، ياسر، شوي، لاهي (للمستقبل)، ماهو (للنفي)، نگد (أستطيع). اكتب جملا قصيرة بإملاء صحيح ولا تخلط اللغات، إلا المصطلحات العلمية فاكتبها كما في الكتاب.)';
+    try{
+      const ask=()=>fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[...history.slice(-3,-1),{role:'user',content:(q+ctx).slice(0,3900-HS.length)+HS}]}),signal:AbortSignal.timeout(30000)});
+      let r=await ask().catch(()=>null);
+      if(!r||r.status>=500)r=await ask();
+      const d=await r.json();
+      if(!r.ok||!d.text)throw 0;
+      wait.textContent=d.text;history.push({role:'assistant',content:d.text});
       if(found.unreadable)extra.push(note('لم أستطع قراءة نص كتب هذه المادة، فالجواب من المعرفة العامة.'));
       else if(!found.top.length)extra.push(note('لم أجد ذلك في الكتب، فالجواب من المعرفة العامة. جرّب المصطلح بالفرنسية.'));
       else if(found.partial)extra.push(note('لم أقرأ كل الكتاب بعد، وسأكمل مع السؤال التالي.'));
-      log.append(...extra);down();
+      log.append(...extra.splice(0));down();
     }catch(e){history.pop();wait.textContent='تعذّر الحصول على جواب. حاول مرة أخرى.';text.value=q}
     wait.classList.remove('wait');busy=false;send.disabled=false;
   }
@@ -1550,7 +1557,8 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   }
   /* تجهيز كتب المادة في الخلفية قبل أن يسأل الطالب */
   let warming=Promise.resolve();
-  const warm=()=>{for(const n of files(true))warming=warming.then(()=>index(n)).catch(()=>{})};
+  const allBooks=()=>Object.keys(builtin).filter(x=>keyOf(x).split('|')[1]==='k');
+  const warm=()=>{for(const n of new Set([...files(true),...allBooks()]))warming=warming.then(()=>index(n)).catch(()=>{})};
   const stop=new Set('ما هو هي هل من في على عن الى كيف ماذا لماذا متى اين هذا هذه ذلك التي الذي مع او ثم اشرح عرف اعط اعطني لي درس تمرين قانون le la les de des du un une et ou est que qui quoi comment pourquoi en sur dans pour the of is what how'.split(' '));
   const words=q=>{
     const n=norm(q),w=n.split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>2&&!stop.has(x));
@@ -1566,7 +1574,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   })());
   async function fromBooks(q,wait){
     const w=[...new Set(words(q).map(k=>k.replace(/^(وال|بال|ال)(?=.{3})/,'')))];
-    const all=[],until=Date.now()+2000;let chars=0,partial=false;
+    const all=[],until=Date.now()+800;let chars=0,partial=false;
     for(const name of files(true)){
       wait.textContent='… أبحث في '+name.replace(/\.pdf$/i,'');
       const t=entry(name);
@@ -1580,6 +1588,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       c.score=0;let n=0;
       w.forEach((k,j)=>{const f=c.x.split(k).length-1;if(f){n++;c.score+=weight[j]*(1+Math.min(f,4)*.25)}});
       c.score*=n/(w.length||1)+.5;
+      if(n<Math.min(3,Math.ceil(w.length/2)))c.score=0;
       if(c.page<=8)c.score*=.3; /* صفحات الفهرس */
     }
     const top=[];
@@ -1624,8 +1633,9 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   }
 
   /* صوت العجلة: ملف tick.wav إن وُجد بجانب التطبيق، وإلا نقرة مولّدة */
-  let ac,clip,asked=false;
+  let ac,clip,asked=false,last=0;
   function tick(){
+    const now=Date.now();if(now-last<30)return;last=now;
     try{
       ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
       if(!asked){asked=true;fetch('tick.wav').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>ac.decodeAudioData(b)).then(b=>clip=b).catch(()=>{})}
@@ -1667,7 +1677,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     tick();
     if(cat)sel.value=cat;
     text.placeholder='اكتب سؤالك…';send.textContent='↑';send.setAttribute('aria-label','إرسال');
-    if(!log.children.length)add('div','msg','مرحبًا! أنا ذكاء اصطناعي. اختر المادة ثم اسألني عن درس أو الصق نص تمرين. قد أخطئ، فتحقق من الجواب.');
+    if(!log.children.length)add('div','msg','مرحبا! أنا مساعد الدروس. اختر المادة واسأل، أو اضغط «اختر الدرس».');
     wheel.hidden=true;label();box.showModal();down();warm();
   };
   send.onclick=()=>{
@@ -1706,6 +1716,51 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   };
   box.addEventListener('close',()=>mic&&mic.abort());
   addEventListener('popstate',()=>box.close());
+  /* اختيار الدرس: العناوين تُقرأ من فهرس كتب المادة */
+  const pick=document.createElement('button'),panel=document.createElement('div');
+  pick.type='button';pick.textContent='📚 اختر الدرس';pick.style.cssText='margin:6px 16px;min-height:48px;flex:none;border:0;border-radius:16px;font:700 1rem inherit;font-family:inherit;color:#fff;background:linear-gradient(135deg,var(--a),color-mix(in srgb,var(--a),#000 25%));box-shadow:0 6px 16px color-mix(in srgb,var(--a) 35%,transparent)';
+  panel.hidden=true;panel.style.cssText='overflow:auto;max-height:45vh;margin:0 16px;display:flex;flex-direction:column;gap:6px;flex:none';panel.style.display='none';
+  g('ai-foot').before(pick,panel);
+  const shutList=()=>{panel.hidden=true;panel.style.display='none';pick.textContent='📚 اختر الدرس';pick.setAttribute('aria-expanded','false')};
+  const titles=new Map();
+  async function lessons(name){
+    if(titles.has(name))return titles.get(name);
+    const key='toc:'+name,saved=await disk(key);
+    if(saved){titles.set(name,saved);return saved}
+    const doc=await loadDoc(name),out=[];
+    try{
+      const walk=a=>{for(const o of a||[]){out.push(o.title.trim());walk(o.items)}};
+      walk(await doc.getOutline());
+      if(!out.length)for(let p=1;p<=Math.min(10,doc.numPages);p++){
+        const c=await (await doc.getPage(p)).getTextContent();
+        const lines=c.items.map(x=>x.str+(x.hasEOL?'\n':'')).join('').normalize('NFKC').split('\n');
+        for(const l of lines){const m=l.trim().match(/^(.*\p{L}{3}.*?)\s*(?:\.{3,}|…+|\s{2,})\s*\d{1,3}$/u);if(m)out.push(m[1].replace(/[.…\s]+$/,''))}
+      }
+    }finally{doc.loadingTask.destroy()}
+    const list=[...new Set(out.filter(Boolean))];
+    titles.set(name,list);if(list.length)disk(key,list);
+    return list;
+  }
+  pick.onclick=async()=>{
+    if(!panel.hidden){shutList();return}
+    const sub=sel.value;panel.hidden=false;panel.style.display='flex';panel.textContent='… أقرأ عناوين الدروس';pick.textContent='✕ إغلاق الدروس';pick.setAttribute('aria-expanded','true');
+    const found=[];
+    for(const name of files(true))found.push(...await lessons(name).catch(()=>[]));
+    if(panel.hidden||sub!==sel.value)return;
+    panel.textContent=found.length?'':'لم أستطع استخراج عناوين هذه المادة من الكتاب.';
+    const search=document.createElement('input');search.type='search';search.dir='auto';search.placeholder='🔎 ابحث عن درس';search.style.cssText='min-height:44px;flex:none;border-radius:12px;border:2px solid var(--a);padding:0 12px;font:inherit;background:var(--card);color:var(--ink);position:sticky;top:0';
+    if(found.length)panel.append(search);
+    const rows=found.map((t,i)=>{
+      const b=document.createElement('button');b.type='button';b.dir='auto';b.textContent=(i+1)+'. '+t;b.style.cssText='min-height:48px;flex:none;border:1px solid color-mix(in srgb,var(--a) 30%,transparent);border-inline-start:5px solid var(--a);border-radius:12px;text-align:start;padding:8px 12px;font:inherit;color:var(--ink);background:color-mix(in srgb,var(--a) 8%,var(--card))';
+      b.onclick=()=>{if(busy)return;shutList();chat(t)};
+      panel.append(b);return [b,norm(t)];
+    });
+    search.oninput=()=>{const k=norm(search.value.trim());for(const [b,x] of rows)b.style.display=x.includes(k)?'':'none'};
+  };
+  g('ai-pick').addEventListener('click',shutList);
+  box.addEventListener('close',shutList);
+  /* صوت عند الضغط على أي زر */
+  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('button,[role=button]'))tick()},true);
 })();
 </script>
 <style>
