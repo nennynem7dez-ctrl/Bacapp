@@ -1126,6 +1126,13 @@ for(const [k,[file,s]] of Object.entries(BOOKS)){builtin[k]=file;cats[k]=s+'|k|b
   css.textContent=`
 #bk{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 #bk[hidden]{display:none}
+#bk{animation:bk-in .22s ease-out}
+@keyframes bk-in{from{opacity:0;transform:translateY(12px)}}
+#bk header,#bk footer{position:absolute;left:0;right:0;z-index:2;background:color-mix(in srgb,var(--bg) 94%,transparent);transition:transform .25s ease}
+#bk header{top:0}#bk footer{bottom:0}
+#bk.clean header{transform:translateY(-100%)}#bk.clean footer{transform:translateY(100%)}
+#bk header::after{content:"";position:absolute;bottom:0;right:0;height:3px;width:calc(var(--done,0)*100%);background:var(--accent)}
+#bk-pages{padding:calc(64px + env(safe-area-inset-top,0px)) 0 calc(64px + env(safe-area-inset-bottom,0px))}
 #bk header,#bk footer{display:flex;align-items:center;gap:8px;padding:8px}
 #bk header{padding-top:calc(8px + env(safe-area-inset-top,0px))}
 #bk footer{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
@@ -1135,7 +1142,11 @@ for(const [k,[file,s]] of Object.entries(BOOKS)){builtin[k]=file;cats[k]=s+'|k|b
 #bk-pages{width:100%;max-width:900px;margin:auto}
 #bk-pages.big{width:220%;max-width:none}
 #bk-pages>div{position:relative;background:#fff;margin-bottom:8px;aspect-ratio:1/1.414;display:grid;place-items:center;color:#999}
-#bk-pages canvas{position:absolute;inset:0;width:100%;height:100%}
+#bk-pages :is(img,canvas){position:absolute;inset:0;width:100%;height:100%;animation:bk-fade .25s ease-out}
+@keyframes bk-fade{from{opacity:0}}
+#bk-pages>div:not(.ok){background:linear-gradient(100deg,#fff 30%,#eee 50%,#fff 70%) 0 0/300% 100%;animation:bk-wave 1.2s linear infinite}
+@keyframes bk-wave{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){#bk,#bk *{animation:none!important;transition:none!important}}
 #bk input[type=range]{flex:1;min-width:0;direction:rtl}
 #bk input[type=number]{width:72px;height:44px;text-align:center;font:inherit;border-radius:12px;border:1px solid #8886;background:var(--card);color:var(--ink)}`;
   document.head.append(css);
@@ -1149,28 +1160,33 @@ for(const [k,[file,s]] of Object.entries(BOOKS)){builtin[k]=file;cats[k]=s+'|k|b
   const near=new Set();
   const save=()=>{lastSeen={name:title,page:at};try{localStorage.setItem('maktaba-last',JSON.stringify(lastSeen));const m=JSON.parse(localStorage.getItem('maktaba-books'))||{};m[title]=at;localStorage.setItem('maktaba-books',JSON.stringify(m))}catch(e){}};
   const saved=name=>{try{return (JSON.parse(localStorage.getItem('maktaba-books'))||{})[name]}catch(e){}};
-  const drop=el=>{const c=el.querySelector('canvas');if(c){c.width=c.height=0;c.remove()}};
-  async function pump(){
-    if(busy)return;busy=true;
-    const my=session;
-    while(queue.length&&my===session){
-      /* الأقرب إلى الصفحة الحالية أولاً */
+  const drop=el=>{const c=el.querySelector('img,canvas');if(c){if(c.tagName==='CANVAS')c.width=c.height=0;c.remove();el.classList.remove('ok')}};
+  /* صفحات الموقع وAPK المجهزة مسبقاً: تُعرض كصور مباشرة دون رسم إضافي */
+  const ready=name=>{try{return PAGES[builtin[name].slice(0,-4)]}catch(e){return null}};
+  let imgs=null,active=0;
+  async function paint(el,my){
+    const p=+el.dataset.p;let node,w,h;
+    if(imgs){
+      node=new Image();node.decoding='async';node.alt='صفحة '+p;node.src='pages/'+imgs[p-1];
+      await node.decode();w=node.naturalWidth;h=node.naturalHeight;
+    }else{
+      const page=await book.getPage(p),v=page.getViewport({scale:1});
+      const view=page.getViewport({scale:Math.min(list.classList.contains('big')?1600:1000,el.clientWidth*devicePixelRatio)/v.width});
+      node=document.createElement('canvas');node.width=view.width;node.height=view.height;
+      await page.render({canvasContext:node.getContext('2d'),viewport:view}).promise;w=v.width;h=v.height;
+    }
+    if(my!==session||!near.has(el)||el.querySelector('img,canvas'))return;
+    el.style.aspectRatio=w+'/'+h;el.classList.add('ok');el.append(node);
+  }
+  function pump(){
+    /* أربع صور معاً، أما رسم PDF فصفحة واحدة حتى لا يتقطع التمرير */
+    while(active<(imgs?4:1)&&queue.length){
       queue.sort((a,b)=>Math.abs(a.dataset.p-at)-Math.abs(b.dataset.p-at));
       const el=queue.shift();
-      if(!near.has(el)||el.querySelector('canvas'))continue;
-      try{
-        const page=await book.getPage(+el.dataset.p),v=page.getViewport({scale:1});
-        const w=Math.min(list.classList.contains('big')?1800:1200,el.clientWidth*devicePixelRatio);
-        const view=page.getViewport({scale:w/v.width}),c=document.createElement('canvas');
-        c.width=view.width;c.height=view.height;
-        await page.render({canvasContext:c.getContext('2d'),viewport:view}).promise;
-        if(my!==session)break;
-        el.style.aspectRatio=v.width+'/'+v.height;
-        if(near.has(el)){drop(el);el.append(c)}
-      }catch(e){el.firstChild.textContent='تعذّر تحميل الصفحة'}
+      if(!near.has(el)||el.querySelector('img,canvas')||el.busy)continue;
+      const my=session;active++;el.busy=true;
+      paint(el,my).catch(()=>{if(my===session)el.firstChild.textContent='تعذّر التحميل، المس للمحاولة'}).finally(()=>{active--;el.busy=false;pump()});
     }
-    busy=false;
-    if(my!==session&&queue.length)pump();
   }
   function watch(){
     if(spy)spy.disconnect();
@@ -1181,10 +1197,18 @@ for(const [k,[file,s]] of Object.entries(BOOKS)){builtin[k]=file;cats[k]=s+'|k|b
         else{near.delete(e.target);drop(e.target)}
       }
       pump();
-    },{root:scroller,rootMargin:'150% 0px'});
+    },{root:scroller,rootMargin:imgs?'300% 0px':'120% 0px'});
     for(const el of list.children)spy.observe(el);
   }
-  const show=()=>{num.value=at;range.value=at};
+  const show=()=>{num.value=at;range.value=at;box.style.setProperty('--done',at/book.numPages)};
+  /* لمسة: إخفاء الأشرطة أو إظهارها — لمستان: تكبير */
+  let tapWait=0;
+  list.addEventListener('click',e=>{
+    const el=e.target.closest('[data-p]');
+    if(el&&!el.classList.contains('ok')){el.firstChild.textContent=el.dataset.p;queue.push(el);pump();return}
+    if(tapWait){clearTimeout(tapWait);tapWait=0;zoom();return}
+    tapWait=setTimeout(()=>{tapWait=0;box.classList.toggle('clean')},260);
+  });
   function go(p){
     at=Math.max(1,Math.min(book.numPages,Math.round(+p)||at));
     scroller.scrollTop+=list.children[at-1].getBoundingClientRect().top-scroller.getBoundingClientRect().top;
@@ -1212,18 +1236,21 @@ for(const [k,[file,s]] of Object.entries(BOOKS)){builtin[k]=file;cats[k]=s+'|k|b
     session++;if(spy)spy.disconnect();queue=[];near.clear();
     for(const el of list.children)drop(el);
     list.replaceChildren();box.hidden=true;document.body.style.overflow='';
-    if(book&&!opened.has(title))book.loadingTask.destroy();
+    if(!imgs&&!opened.has(title))book.loadingTask.destroy();
     book=null;if(wake){wake.release().catch(()=>{});wake=null}
     render();
   }
   async function openBook(name,start){
-    $('wait').hidden=false;
-    let d;
-    try{d=await openDoc(name)}
-    catch(e){$('wait').hidden=true;$('status').textContent='تعذّر فتح هذا الكتاب.';return}
-    $('wait').hidden=true;
+    const found=ready(name);
+    let d=found&&{numPages:found.length};
+    if(!d){
+      $('wait').hidden=false;
+      try{d=await openDoc(name)}
+      catch(e){$('wait').hidden=true;$('status').textContent='تعذّر فتح هذا الكتاب.';return}
+      $('wait').hidden=true;
+    }
     if(!box.hidden)return;
-    session++;book=d;title=name;at=1;
+    session++;book=d;imgs=found||null;title=name;at=1;box.classList.remove('clean');
     $('bk-title').textContent=name.replace(/\.pdf$/i,'');
     num.max=range.max=d.numPages;$('bk-total').textContent='/ '+d.numPages;
     list.classList.remove('big');
