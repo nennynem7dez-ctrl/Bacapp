@@ -1504,8 +1504,8 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     try{const r=await fromBooks(mine.t,status);mine.top=join(mine.top,r.top)}catch(e){}
     if(lesson!==mine){n.remove();return}
     n.textContent=mine.top.length?'✅ أنا جاهز. اسألني عن: '+mine.t:'لم أستطع قراءة درس «'+mine.t+'» بعد. يمكنك السؤال وسأحاول من جديد.';
-    for(const t of ['اشرح الدرس باختصار','عطني مثال','اختبرني']){
-      const c=document.createElement('button');c.type='button';c.className='src';c.textContent=t;
+    for(const t of [mine.t]){
+      const c=document.createElement('button');c.type='button';c.className='src';c.textContent='اعرض الدرس';
       c.onclick=()=>{if(!busy&&lesson===mine)chat(t)};n.append(c);
     }
     down();
@@ -1738,6 +1738,182 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     }
     return [];
   }
+  /* لا شرح: نبحث عن المطلوب في الكتب والتصحيح ونعرض صفحاته كما هي */
+  async function findPages(q,wait){
+    const year=(latinDigits(q).match(/20[0-2]\d/)||[])[0];
+    const onlyExam=askExam.test(q)&&!askCorr.test(q),onlyCorr=askCorr.test(q);
+    const type=x=>{const k=keyOf(x).split('|');return k[1]==='k'?'b':k[2]};
+    const list=[...new Set(Object.keys(builtin).concat(names))].filter(x=>{
+      const t=type(x);
+      return keyOf(x).split('|')[0]===sel.value&&(onlyCorr?t==='r':onlyExam?t==='e':t==='b'||t==='r');
+    });
+    const skip=/^(امتحان|تمرين|سؤال|تصحيح|صحح|حل|باك|باكالوريا|دوره|كتاب|درس|قاعده|قانون|اعرض|اريد|ابحث|bac|exercice|examen|sujet|correction|corrige|cours|lecon|20\d\d)$/;
+    const clean=a=>[...new Set(a.map(w=>w.replace(/ة/g,'ه').replace(/^(وال|بال|ال)(?=.{3})/,'')))].filter(w=>w.length>1&&!skip.test(w));
+    /* المصطلح كما يترجمه التطبيق، ثم كلمات التلميذ نفسها */
+    const sets=[clean(words(q)),clean(norm(q).split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2&&!stop.has(w)&&!noise.has(w)))];
+    const pages=[],until=Date.now()+45000;let unread=0,partial=false;
+    for(const name of list){
+      const t=entry(name);
+      if(!t.full){
+        if(Date.now()>=until){partial=true;continue}
+        wait.textContent='🔎 أبحث في '+name.replace(/\.pdf$/i,'');
+        await Promise.race([index(name).catch(()=>{unread++}),new Promise(ok=>setTimeout(ok,until-Date.now()))]);
+        if(!t.full)partial=true;
+      }
+      t.pages.forEach((raw,i)=>{
+        const text=latinDigits(raw.normalize('NFKC'));
+        if(year&&!text.includes(year)&&!name.includes(year))return;
+        pages.push({name,page:i+1,type:type(name),x:norm(text).replace(/ة/g,'ه')});
+      });
+    }
+    let hits=[];
+    for(const keys of sets){
+      if(!keys.length)continue;
+      const weight=keys.map(k=>Math.log(1+pages.length/(1+pages.filter(p=>count(p.x,k)>0).length)));
+      for(const p of pages){
+        const n=keys.map(k=>count(p.x,k)),found=n.filter(Boolean).length;
+        p.score=found>=Math.ceil(keys.length/2)?n.reduce((a,c,i)=>a+(c?weight[i]*(1+Math.min(c,5)/10):0),0):0;
+      }
+      hits=pages.filter(p=>p.score>0).sort((a,b)=>b.score-a.score);
+      if(hits.length)break;
+    }
+    /* طلب امتحان سنة دون موضوع: نعرض أول صفحاته */
+    if(year&&sets.every(k=>!k.length))hits=pages;
+    /* صفحتان من الكتب وصفحتان من التصحيح على الأكثر */
+    const pick=t=>hits.filter(p=>p.type===t).slice(0,2);
+    return {hits:[...pick('b'),...pick('r'),...pick('e')],unread:unread>0,partial};
+  }
+  /* تصحيح سؤال محدد: السنة ثم التمرين ثم السؤال، ولا نعرض غيره */
+  const ORD={'1':1,'2':2,'3':3,'4':4,'5':5,'6':6,i:1,ii:2,iii:3,iv:4,v:5,vi:6,'الاول':1,'الثاني':2,'الثالث':3,'الرابع':4,'الخامس':5,'السادس':6};
+  const NUM='(\\d|iv|v?i{1,3}|v|الاول|الثاني|الثالث|الرابع|الخامس|السادس)(?![\\p{L}\\d])';
+  const LET={'ا':'a','ب':'b','ج':'c','د':'d'};
+  function parseAsk(q){
+    const x=norm(latinDigits(q));
+    const ex=(x.match(new RegExp('(?:تمرين|exercice|\\bex)\\s*(?:رقم|n°)?\\s*'+NUM,'u'))||[])[1];
+    const m=x.match(/(?:س[ؤو]ال|question|\bq)\s*(?:رقم)?\s*(\d{1,2})(?:\s*[.\-)]?\s*([a-d]|\d|[ابجد])(?![\p{L}\d]))?/u);
+    return {year:(x.match(/20[0-2]\d/)||[])[0],ses:/تكميلي|complement/.test(x)?'c':'n',ex:ex?ORD[ex]:0,qn:m?+m[1]:0,part:m&&m[2]?LET[m[2]]||m[2]:''};
+  }
+  const exOf=x=>{const m=x.match(new RegExp('^\\W{0,4}(?:ال)?(?:تمرين|exercice)\\s*(?:رقم|n°)?\\s*'+NUM,'u'));return m?ORD[m[1]]:0};
+  /* رقم السؤال في أول السطر: 2) أو 2.a أو 2-1) */
+  const markOf=x=>{const m=x.match(/^\s*(\d{1,2})\s*(?:[.\-)]\s*([a-d]|\d)(?![\p{L}\d])\s*[.\-)]?|[.\-)](?!\d))/u);return m?{n:+m[1],part:m[2]||''}:null};
+  function locate(L,a){
+    let from=0,to=L.length;
+    const yrs=p=>new Set(L.filter(l=>l.page===p).flatMap(l=>l.x.match(/20[0-2]\d/g)||[]));
+    if(a.year&&!a.named){
+      from=L.findIndex(l=>l.x.includes(a.year)&&yrs(l.page).size<3);
+      if(from<0)return null;
+      for(let i=from+1;i<L.length;i++){const v=L[i].x.match(/(?:bac|باكالوريا|دور[هة]|session)\D{0,25}(20[0-2]\d)/);if(v&&v[1]!==a.year){to=i;break}}
+    }
+    const heads=[];for(let i=from;i<to;i++)if(exOf(L[i].x))heads.push(i);
+    const h=heads.find(i=>exOf(L[i].x)===a.ex);
+    if(h===undefined)return null;
+    const end=heads.find(i=>i>h&&exOf(L[i].x)!==a.ex)??to;
+    if(!a.qn)return {from:h,to:end,exact:true};
+    let start=-1,stop=end,num=0;
+    for(let i=h+1;i<end;i++){
+      const m=markOf(L[i].x);if(!m)continue;
+      /* سطر "a)" تحت السؤال رقمه هو رقم السؤال */
+      num=m.n;
+      const same=num===a.qn&&(!a.part||m.part===a.part);
+      if(start<0){if(same)start=i}
+      else if(num!==a.qn||(a.part&&m.part!==a.part)){stop=i;break}
+    }
+    return start<0?{from:h,to:end,exact:false}:{from:start,to:stop,exact:true};
+  }
+  const lineCache=new Map();
+  async function linesOf(name){
+    if(lineCache.has(name))return lineCache.get(name);
+    const doc2=await textDoc(name),out=[];
+    try{
+      for(let n=1;n<=doc2.numPages;n++){
+        const page=await doc2.getPage(n),v=page.getViewport({scale:1}),rows=new Map();
+        for(const it of (await page.getTextContent()).items){
+          if(!it.str||!it.str.trim())continue;
+          const y=Math.round(v.convertToViewportPoint(it.transform[4],it.transform[5])[1]/4);
+          rows.set(y,(rows.get(y)||'')+it.str+' ');
+        }
+        /* y نسبة من ارتفاع الصفحة */
+        for(const [y,str] of [...rows].sort((a,b)=>a[0]-b[0]))out.push({page:n,y:y*4/v.height,x:norm(latinDigits(str.normalize('NFKC'))).trim()});
+      }
+    }finally{doc2.loadingTask.destroy()}
+    lineCache.set(name,out);return out;
+  }
+  async function showPart(card,name,L,r){
+    const first=L[r.from],last=L[r.to-1],next=L[r.to],parts=[];
+    const label=document.createElement('button');
+    label.type='button';label.className='src';label.dir='auto';
+    label.textContent='📖 '+name.replace(/\.pdf$/i,'')+' — ص '+first.page;label.onclick=()=>open(name,first.page);
+    parts.push(label);
+    const doc2=await textDoc(name);
+    try{
+      for(let n=first.page;n<=last.page;n++){
+        const page=await doc2.getPage(n),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width}),c=document.createElement('canvas');
+        c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        const top=n===first.page?Math.max(0,first.y-.025):0,bottom=next&&next.page===n?Math.max(top,next.y-.015):1;
+        const cut=document.createElement('canvas');cut.width=c.width;cut.height=Math.max(1,Math.round((bottom-top)*c.height));
+        cut.getContext('2d').drawImage(c,0,top*c.height,c.width,cut.height,0,0,c.width,cut.height);
+        cut.style.cssText='display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:12px;background:#fff';
+        parts.push(cut);
+      }
+    }finally{doc2.loadingTask.destroy()}
+    card.replaceChildren(...parts);
+    return parts;
+  }
+  /* يعيد false إن لم يكن الطلب تصحيح سؤال محدد */
+  async function exactAnswer(card,q){
+    const a=parseAsk(q),pasted=!a.ex&&!a.qn&&q.length>60;
+    if(!pasted&&!a.ex&&!a.qn)return false;
+    const files2=kind=>[...new Set(Object.keys(builtin).concat(names))].filter(x=>{const k=keyOf(x).split('|');return k[0]===sel.value&&k[1]!=='k'&&k[2]===kind});
+    if(pasted){
+      /* نص السؤال: نتعرف على امتحانه وتمرينه أولا */
+      const hit=(await findPages(q+' امتحان',card)).hits[0];
+      if(!hit)return false;
+      const L=await linesOf(hit.name),w=[...new Set(norm(q).split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>2&&!stop.has(x)))];
+      const text=L.filter(l=>l.page===hit.page).map(l=>l.x).join(' ');
+      if(!w.length||w.filter(k=>count(text,k)>0).length/w.length<.7)return false;
+      let best=-1,score=0;
+      L.forEach((l,i)=>{if(l.page!==hit.page)return;const n=w.filter(k=>l.x.includes(k)).length;if(n>score){score=n;best=i}});
+      for(let i=best;i>=0&&!(a.ex&&a.year);i--){
+        if(!a.ex)a.ex=exOf(L[i].x);
+        if(!a.year)a.year=(L[i].x.match(/20[0-2]\d/)||[])[0];
+      }
+      a.year=a.year||(hit.name.match(/20[0-2]\d/)||[])[0];
+      a.ses=keyOf(hit.name).split('|')[1];
+    }
+    if(!a.year||!a.ex){card.textContent='حدد السنة ورقم التمرين، مثلا: تصحيح رياضيات 2024 تمرين 2 سؤال 3';return true}
+    for(const name of files2('r').filter(x=>keyOf(x).split('|')[1]===a.ses)){
+      card.textContent='🔎 أبحث في '+name.replace(/\.pdf$/i,'');
+      let L;try{L=await linesOf(name)}catch(e){continue}
+      const r=locate(L,{...a,named:name.includes(a.year)});
+      if(!r||r.to<=r.from)continue;
+      await showPart(card,name,L,r);
+      if(!r.exact){const n=document.createElement('b');n.textContent='لم أستطع تحديد السؤال وحده، هذا تصحيح التمرين كاملا.';card.prepend(n)}
+      return true;
+    }
+    card.textContent='لم أجد تصحيح هذا التمرين ('+a.year+(a.ses==='c'?' التكميلية':' العادية')+') في ملفات التطبيق.';
+    return true;
+  }
+  async function showFound(card,q,ready){
+    if(!ready&&await exactAnswer(card,q))return;
+    const res=ready?{hits:ready}:await findPages(q,card);
+    if(!res.hits.length){card.textContent=res.partial?'لم أكمل قراءة الملفات. أعد الطلب بعد قليل.':res.unread?'تعذّرت قراءة بعض الملفات. تأكد من الاتصال وأعد الطلب.':'لم أجد ذلك في الكتب ولا في التصحيح.';return}
+    const parts=[];
+    for(const h of res.hits){
+      const label=document.createElement('button');
+      label.type='button';label.className='src';label.dir='auto';
+      label.textContent='📖 '+h.name.replace(/\.pdf$/i,'')+' — ص '+h.page;label.onclick=()=>open(h.name,h.page);
+      parts.push(label);
+      let doc2;
+      try{
+        doc2=await textDoc(h.name);
+        const page=await doc2.getPage(h.page),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width}),c=document.createElement('canvas');
+        c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        c.style.cssText='display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:12px;background:#fff';
+        parts.push(c);
+      }catch(e){}finally{if(doc2)doc2.loadingTask.destroy()}
+    }
+    card.replaceChildren(...parts);
+  }
   async function chat(q){
     warmExams();
     const aloud=voice;voice=false;hush();
@@ -1761,6 +1937,15 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       /* ليس في الكتاب: نكمل كسؤال عادي */
       card.previousSibling.remove();card.remove();
     }
+    add('div','msg me',q);
+    const result=add('div','msg','🔎 أبحث…');text.value='';text.style.height='';down();busy=true;send.disabled=true;
+    if(mic){mic.sent=true;mic.stop()}
+    const pinnedPages=lesson&&q===lesson.t&&lesson.top.length?lesson.top:null;
+    const sub=lesson?lesson.sub:guessSub(q);
+    if(sub){sel.value=sub;label()}
+    try{await showFound(result,lesson&&q!==lesson.t?lesson.t+' '+q:q,pinnedPages)}
+    catch(e){result.textContent='تعذّر البحث. أعد الطلب.'}
+    busy=false;send.disabled=false;return;
     const bk=g('bk'),name=bk&&!bk.hidden?g('bk-title').textContent:isReading()?current.replace(/\.pdf$/i,''):'';
     add('div','msg me',q);const wait=add('div','msg','… يكتب');down();
     busy=true;send.disabled=true;text.value='';text.style.height='';
