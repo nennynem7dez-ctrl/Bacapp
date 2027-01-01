@@ -2031,6 +2031,42 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
      i:'نشأت الرمزية في فرنسا أواخر القرن التاسع عشر، ثم انتقلت إلى الشعر العربي، فآثرت الإيحاء على التصريح. فما خصائصها؟ ومن أعلامها؟',
      r:'أديب مظهر، سعيد عقل، بشر فارس.',
      c:'الإيحاء والغموض، استعمال الرمز، العناية بموسيقى الشعر، تراسل الحواس.'}];
+  /* جواب المدرسة من مذكرة العربية نفسها */
+  async function schoolFromBook(card,school,q){
+    const name='مذكرة اللغة العربية - محمد البناني.pdf';
+    await index(name);
+    const pages=entry(name).pages.map(x=>norm(x.normalize('NFKC')).replace(/ة/g,'ه'));
+    const key=new RegExp(school.k.source+'|كلسيكي|كالسيكي','g');
+    const t=norm(q).replace(/ة/g,'ه');
+    const aspect=/خصا[ئي]ص|مميزات/.test(t)?/خصا[ئي]ص|مميزات/:/شعار/.test(t)?/شعار/:/رواد|اعلام|شعراء/.test(t)?/رواد|اعلام/:/مقدمه|نشا/.test(t)?/مقدمه|نشا|ظهر/:null;
+    let best=-1,most=0;
+    pages.forEach((x,i)=>{
+      const hits=(x.match(key)||[]).length;
+      if(!hits)return;
+      let score=Math.min(hits,6)+['مدرس','نشا','خصا','رواد','شعار'].filter(w=>x.includes(w)).length*2;
+      if(aspect&&aspect.test(x))score+=8;
+      /* صفحة تذكر كل المدارس غالبا فهرس */
+      if(SCHOOLS.filter(o=>o.k.test(x)).length>2)score-=6;
+      if(score>most){most=score;best=i}
+    });
+    if(best<0)return false;
+    const doc=await textDoc(name);
+    try{
+      const parts=[];
+      for(let n=best+1;n<=Math.min(doc.numPages,best+(aspect?1:3));n++){
+        const head=document.createElement('button');
+        head.type='button';head.className='src';head.dir='auto';
+        head.textContent='📖 مذكرة العربية — ص '+n;head.onclick=()=>open(name,n);
+        const page=await doc.getPage(n),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width});
+        const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        c.style.cssText='display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:12px;background:#fff';
+        parts.push(head,c);
+      }
+      card.replaceChildren(...parts);
+    }finally{doc.loadingTask.destroy()}
+    return true;
+  }
   function schoolAnswer(q){
     const t=norm(q).replace(/ة/g,'ه').replace(/[؟?.!،]/g,' ').trim();
     if(t.length>70)return '';
@@ -2038,7 +2074,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const general=/(المدارس|مدارس)( الشعريه| الادبيه)|^(ال)?مدارس$|^(ال)?مدرسه( الشعريه)?$/.test(t);
     if(general||(found.length>1))return 'المدارس الشعرية:\n\n'+(found.length?found:SCHOOLS).map(x=>'• '+x.n+'\nالرواد: '+x.r).join('\n\n');
     const x=found[0];
-    if(!x||!(/مدرس|مقدمه|خصا[ئي]ص|مميزات|رواد|اعلام|تعريف|شعر/.test(t)||t.split(/\s+/).length<3))return '';
+    if(!x||!(/مدرس|مقدمه|شعار|خصا[ئي]ص|مميزات|رواد|اعلام|تعريف|شعر/.test(t)||t.split(/\s+/).length<3))return '';
     if(/مقدمه/.test(t))return 'مقدمة عن '+x.n+':\n\n'+x.i;
     if(/رواد|اعلام|شعراء/.test(t))return 'رواد '+x.n+':\n'+x.r;
     if(/خصا[ئي]ص|مميزات/.test(t))return 'خصائص '+x.n+':\n'+x.c;
@@ -2052,7 +2088,15 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const hello=small.find(x=>x[0].test(norm(q).replace(/ة/g,'ه').replace(/[^\p{L}\p{N} ]/gu,'').replace(/(.)\1{2,}/gu,'$1').trim()));
     if(hello){add('div','msg me',q);add('div','msg',hello[1]);if(aloud)speak(hello[1]);text.value='';text.style.height='';down();return}
     const school=schoolAnswer(q);
-    if(school){add('div','msg me',q);const a=add('div','msg',school);a.style.whiteSpace='pre-line';quranTalk=false;text.value='';text.style.height='';if(aloud)speak(school);down();return}
+    if(school){
+      add('div','msg me',q);const a=add('div','msg','🔎 أبحث في مذكرة العربية…');quranTalk=false;text.value='';text.style.height='';down();
+      const t=norm(q).replace(/ة/g,'ه'),one=SCHOOLS.filter(x=>x.k.test(t));
+      busy=true;send.disabled=true;
+      const ok=one.length===1&&await schoolFromBook(a,one[0],q).catch(()=>false);
+      busy=false;send.disabled=false;
+      if(!ok){a.textContent=(one.length===1?'لم أستطع إيجادها في المذكرة، وهذا ملخص عام:\n\n':'')+school;a.style.whiteSpace='pre-line';if(aloud)speak(school)}
+      return;
+    }
     if(isQuran(q)||(quranTalk&&FOLLOW.test(norm(q).trim()))){
       if(isQuran(q)){quranLast=q;quranHits=null}quranTalk=true;pending=false;lastRule=false;lastTop=null;history.length=0;
       add('div','msg me',q);const card=add('div','msg','');text.value='';text.style.height='';down();busy=true;send.disabled=true;
