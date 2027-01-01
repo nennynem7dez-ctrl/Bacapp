@@ -1470,7 +1470,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
 </dialog>
 <script>
 (()=>{
-  const HASS='\n\n(لغة الجواب: إن كان السؤال بالفرنسية فأجب بالفرنسية، وإن طلب الفصحى فبالفصحى، وغير ذلك فبالحسانية الموريتانية الصافية كما يشرح أستاذ موريتاني. مفرداتها: شنهو (ماذا)، علاش (لماذا)، كيفاش (كيف)، ذَ (هذا)، هون (هنا)، ذرك (الآن)، ياسر (كثير)، شوي (قليل)، نبغي (أريد)، نگد (أستطيع)، لاهي (سوف)، خالگ (يوجد)، يغير (لكن)، حگ (بخصوص). النفي بـ ما أو ماه، دون شين في آخر الفعل. لا تستعمل كلمات مغربية أو جزائرية أو مصرية مثل: بزاف، دابا، واش، إزاي، عايز. جمل قصيرة، والمصطلحات العلمية والصيغ كما في الكتاب.)';
+  const HASS='\n\n(افهم الحسانية الموريتانية جيدا: شنهو=ما هو، علاش ولاش=لماذا، كيفاش=كيف، ذ وذا=هذا، هون=هنا، ذرك=الآن، ياسر=كثير، شوي=قليل، نبغي=أريد، نگد=أستطيع، لاهي=سوف، خالگ=يوجد، يغير=لكن، حگ=بخصوص، گول=قل، عدل=افعل. لغة الجواب: العربية الفصحى أو الفرنسية فقط، ولا تجب بالحسانية أبدا. إن كتب التلميذ أو طلب بالفرنسية فأجب بالفرنسية، وإلا فبالعربية الفصحى.)';
   const AI_URL='https://bac-ai.nennynem7dez.workers.dev';
   const g=id=>document.getElementById(id),box=g('ai-box'),log=g('ai-log'),text=g('ai-text'),send=g('ai-send'),sel=g('ai-sub');
   const history=[],texts=new Map();
@@ -1478,9 +1478,9 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   const add=(tag,cls,txt)=>{const d=document.createElement(tag);d.className=cls;d.dir='auto';d.textContent=txt;log.append(d);return d};
   const down=()=>{log.scrollTop=log.scrollHeight};
   const note=x=>{const d=document.createElement('div');d.className='msg';d.style.fontSize='.8rem';d.textContent=x;return d};
-  const small=[[/^(سلام|السلام عليكم( ورحمه الله( وبركاته)?)?|مرحبا( بك| بيك)?|اهلا( وسهلا)?|صباح (الخير|النور)|مساء (الخير|النور)|bonjour|salut|bonsoir|hello|hi)$/,'وعليكم السلام، مرحبا بيك! شنهو الدرس اللي تبغي؟'],
-    [/^(شكرا( ليك| لك| جزيلا)?|مشكور|يعطيك الصحه|بارك الله فيك|merci( beaucoup)?|thanks|thank you)$/,'العفو! لاهي تراجع درس آخر؟'],
-    [/^(كيف (حالك|الحال)|لاباس|اشحالك|شحالك|ca va)$/,'لاباس الحمد لله. شنهو الدرس اللي تبغي تراجع؟'],
+  const small=[[/^(سلام|السلام عليكم( ورحمه الله( وبركاته)?)?|مرحبا( بك| بيك)?|اهلا( وسهلا)?|صباح (الخير|النور)|مساء (الخير|النور)|bonjour|salut|bonsoir|hello|hi)$/,'وعليكم السلام، مرحبا بيك! ما الدرس الذي تريده؟'],
+    [/^(شكرا( ليك| لك| جزيلا)?|مشكور|يعطيك الصحه|بارك الله فيك|merci( beaucoup)?|thanks|thank you)$/,'العفو! هل تريد مراجعة درس آخر؟'],
+    [/^(كيف (حالك|الحال)|لاباس|اشحالك|شحالك|ca va)$/,'لاباس الحمد لله. ما الدرس الذي تريد مراجعته؟'],
     [/^(من انت|شكون انت|منهو انت|qui es tu)$/,'أنا مساعد الدروس، نجاوب من كتب التطبيق. اسألني عن درس.'],
     [/^(مع السلامه|باي|الي اللقاء|bye|au revoir)$/,'بالتوفيق في المراجعة!'],
     [/^(ok|اوكي|طيب|حسنا|واخا|زين|daccord)$/,'زين. عندك سؤال آخر؟']];
@@ -1719,6 +1719,25 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   let quranTalk=false;
   const FOLLOW=/^(اكثر|وضح|وضحلي|عاود|عاودلي|زيدني|ما فهمت.*|اشرحلي|اشرح|فسرلي|فسر|زد|كمل)( .{0,12})?$/;
   let quranLast='',quranHits=null;
+  /* قاعدة أو مصطلح ليس في كتب التطبيق: نبحث عنه في ويكيبيديا ثم يشرحه المساعد */
+  const ruleWords=/^(قاعده|قواعد|قانون|قوانين|مبرهنه|نظريه|خاصيه|خواص|صيغه|مبدا|معني|ابحث|بحث|regle|loi|lois|theoreme|formule|propriete|principe|definition)$/;
+  const outOfBooks=(q,top)=>{
+    const t=words(q).map(k=>k.replace(/^(وال|بال|ال)(?=.{3})/,'')).filter(k=>!ruleWords.test(k));
+    return t.length>0&&!top.some(h=>{const x=norm(h.text).replace(/ة/g,'ه');return t.every(k=>count(x,k)>0)});
+  };
+  async function webSearch(q){
+    const term=q.replace(/[؟?!.،,:]/g,' ').split(/\s+/).filter(w=>w&&!/^(ما|ماهي|ماهو|هو|هي|شنهو|شنهي|[اإ]شرح|[اإ]شرحلي|لي|عرف|تعريف|كيف|كيفاش|علاش|لماذا|عن|[اأ]عطني|عطني|[اإ]بحث|بحث|qu|est|ce|que|explique|expliquer|definition|la|le|c'est|quoi)$/i.test(w)).join(' ').slice(0,100);
+    if(!term)return [];
+    for(const l of /[\u0621-\u064a]/.test(term)?['ar','fr']:['fr','ar']){
+      try{
+        const r=await fetch('https://'+l+'.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=2&prop=extracts%7Cinfo&exintro=1&explaintext=1&exlimit=2&inprop=url&gsrsearch='+encodeURIComponent(term),{signal:AbortSignal.timeout(8000)});
+        const d=await r.json();
+        const out=Object.values((d.query&&d.query.pages)||{}).sort((a,b)=>a.index-b.index).filter(p=>p.extract).map(p=>({title:p.title,url:p.fullurl,text:p.extract.replace(/\s+/g,' ').slice(0,700)}));
+        if(out.length)return out;
+      }catch(e){}
+    }
+    return [];
+  }
   async function chat(q){
     warmExams();
     const aloud=voice;voice=false;hush();
@@ -1783,7 +1802,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const isSc=v=>v==='math'||v==='pc';
     const sciSub=known?isSc(known[0]):lesson?isSc(lesson.sub):sci;
     const explain=/اشرح|شرح|وضح|فسر|برهن|اثبت|احسب|حل |كيف|علاش|لماذا|ما هو|ما هي|شنهو|عرف|اكتب|explique|comment|pourquoi|demontre|calcul|definition|c est quoi/.test(nq);
-    const rule=!special&&!test&&!reply&&((wants&&(sci||named||isSc(sel.value)))||(explain&&sciSub)||(follow&&lastRule));
+    const rule=!special&&!test&&!reply&&((wants&&(sci||named||guessSub(q)||isSc(sel.value)||sel.value==='sn'))||(explain&&sciSub)||(follow&&lastRule));
     lastRule=rule;
     const inside=!!lesson&&!special&&q!==lesson.t;
     if(inside){known=null;sel.value=lesson.sub;label()}
@@ -1795,7 +1814,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       wait.textContent=found.few?'اكتب أسماء الدروس اللي راجعت، مثلا: نبغي bac فيه الأسترة والمعايرة.':found.unreadable?'ما گدّيت نقرا نص امتحانات هذي المادة.':found.partial?'ما لگيت بعد، ما كمّلت قراءة الامتحانات. أعد السؤال.':'ما لگيت امتحان فيه الدروس ذي. جرّب أسماءها بالفرنسية.';
       return;
     }
-    if(!rule&&!found.mix&&!found.top.length&&(found.unreadable||found.partial)){
+    if(!rule&&!found.mix&&!found.top.length&&(found.unreadable||found.partial)&&!['math','pc','sn'].includes(sel.value)&&!guessSub(q)){
       wait.classList.remove('wait');busy=false;send.disabled=false;if(found.unreadable&&!text.value)text.value=q;history.length=0;lastTop=null;
       wait.textContent=found.unreadable?'ما گدّيت نقرا كتاب هذي المادة. تأكد من الاتصال وأعد السؤال.':found.partial?'مازلت نقرا في الكتب. أعد السؤال بعد شوي.':'هذا ليس من ضمن الدروس.';
       return;
@@ -1806,12 +1825,22 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const LES=lesson?'\n(التلميذ اختار درس «'+lesson.t+'»، فافهم سؤاله على أنه عن هذا الدرس ولو لم يذكر اسمه. إن سأل عن موضوع آخر فذكره أن الدرس مثبت ويمكنه إلغاء التثبيت.)':'';
     let ctx='';
     if(found.mix)ctx='\n\nالطالب يريد امتحان باك للتطبيق على ما راجع. هذه صفحات من امتحانات تحتوي كلمات دروسه، وقد يكون كل درس في صفحة من نفس الامتحان. لا تعط الحل ما لم يطلبه. اذكر اسم الامتحان ورقم الصفحة، وقل أي تمرين يخص دروسه. لا تخترع.\n'+found.top.map(h=>h.name.replace(/\.pdf$/i,'')+' — ص '+h.page+': '+h.text.slice(0,950)).join('\n');
-    else if(rule)ctx='\n\nالطالب في الباكالوريا يسأل في الرياضيات أو الفيزياء أو الكيمياء. اعتمد على معرفتك العلمية الصحيحة وافهم قصده. إن طلب قاعدة أو قانونا فاكتب: الاسم، ثم الصيغة، ثم معنى الرموز ووحداتها، ثم شرط التطبيق، ثم مثالا قصيرا. إن طلب شرحا فاشرح ببساطة خطوة خطوة مع مثال. إن طلب برهانا أو حل تمرين فبين الخطوات. إن كان السؤال خارج دروس الباكالوريا فقل فقط: هذا ليس من ضمن الدروس. اكتب الصيغ بنص عادي ورموز مثل × ÷ √ ² ∫ دون LaTeX ودون Markdown. كن مختصرا، وإن لم تكن متأكدا فقل ذلك. المقتطفات التالية من كتب التطبيق للاستئناس فقط، وقد تكون مشوهة:\n'+found.top.map(h=>h.text.slice(0,350)).join('\n');
+    else if(rule)ctx='\n\nالطالب في الباكالوريا يسأل في الرياضيات أو الفيزياء والكيمياء أو العلوم الطبيعية. اعتمد على معرفتك العلمية الصحيحة وافهم قصده. إن طلب قاعدة أو قانونا فاكتب: الاسم، ثم الصيغة، ثم معنى الرموز ووحداتها، ثم شرط التطبيق، ثم مثالا قصيرا. إن طلب شرحا فاشرح ببساطة خطوة خطوة مع مثال. إن طلب برهانا أو حل تمرين فبين الخطوات. أجب عن كل سؤال في هذه المواد ولو لم يرد في الكتب. إن لم يكن من هذه المواد ولا من الدراسة فقل فقط: هذا ليس من ضمن الدروس. اكتب الصيغ بنص عادي ورموز مثل × ÷ √ ² ∫ دون LaTeX ودون Markdown. كن مختصرا، وإن لم تكن متأكدا فقل ذلك. المقتطفات التالية من كتب التطبيق للاستئناس فقط، وقد تكون مشوهة:\n'+found.top.map(h=>h.text.slice(0,350)).join('\n');
     else if(found.top.length)ctx='\n\nمقتطفات من كتب التطبيق. أنت مساعد دراسة فقط. أجب من هذه المقتطفات أولا، وإن لم تكف فأجب من معرفتك الدقيقة بدروس الباكالوريا واكتب (من خارج الكتاب). إن لم تكن متأكدا فقل ذلك. إن كان السؤال خارج الدراسة فقل فقط: هذا ليس من ضمن الدروس. قد تكون حروف بعض الكلمات العربية في المقتطفات مقلوبة بسبب استخراج PDF (مثل: املصاحل = المصالح)، فاقرأها صحيحة واكتبها صحيحة. ابدأ باسم الدرس إن ظهر في المقتطفات، ثم أجب باختصار دون مقدمات. لا تنقل نص المقتطف حرفيا لأن فيه أخطاء استخراج، بل أعد صياغته بإملاء سليم وكلمات كاملة، ولا تخترع قوانين أو أرقاما. ابدأ بالجواب مباشرة وباختصار، بحسب لغة الجواب المطلوبة أدناه.\n'+found.top.map((h,i)=>'['+(i+1)+'] '+h.text.slice(0,Math.max(300,Math.floor((1800-q.length)/found.top.length)))).join('\n');
     else if(!rule)ctx='\n\nأنت أستاذ باكالوريا. لم نجد السؤال في كتب التطبيق. أجب بدقة إن كان من المواد الدراسية، وإن لم تكن متأكدا فقل ذلك ولا تخترع. إن كان خارج الدراسة فقل فقط: هذا ليس من ضمن الدروس.';
     else if(name)ctx='\n\n(أراجع ملف '+name+')';
+    let web=[];
+    if(!found.mix&&!full&&!test&&!reply&&!more&&!special&&sel.value!=='isl'&&outOfBooks(q,found.top)){
+      wait.textContent='🔎 أبحث عنه…';
+      web=await webSearch(q);
+      if(web.length)ctx='\n\n(لم أجد هذا في كتب التطبيق، وهذه نتائج بحث من ويكيبيديا. أنت أستاذ باكالوريا موريتانية شعبة D. إن كان السؤال متعلقا بمواد ودروس الشعبة، ولو لم يرد في الكتب، فاشرحه شرحا بسيطا بمستوى التلميذ: تعريفه، ثم صيغته إن وجدت، ثم مثال قصير. استعمل من النتائج ما يطابق السؤال فقط، وتجاهل الباقي ولا تخترع. إن لم يكن له أي صلة بالدراسة فقل فقط: هذا ليس من ضمن الدروس.)\n'+web.map(w=>w.title+': '+w.text).join('\n')+ctx;
+    }
     wait.textContent='… يكتب';
       const extra=[];
+      for(const w of web){
+        const a=document.createElement('a');a.className='src';a.dir='auto';a.href=w.url;a.target='_blank';a.rel='noopener';a.style.cssText='color:var(--ink);text-decoration:none';
+        a.textContent='🔎 ويكيبيديا: '+w.title;extra.push(a);
+      }
       for(const h of found.top){
         const c=document.createElement('button');c.type='button';c.className='src';c.dir='auto';
         c.textContent='📖 '+h.name.replace(/\.pdf$/i,'')+' — ص '+h.page;c.onclick=()=>open(h.name,h.page);
@@ -1848,7 +1877,9 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       }
       wait.classList.remove('wait');busy=false;send.disabled=false;return;
     }
-    const HS=['ar','isl'].includes(sel.value)?'\n\n(أجب بالعربية الفصحى السليمة والدقيقة، وراع النحو والإملاء. إن طلب الإعراب أو الشرح ففصله خطوة خطوة. لا تكتب أي آية قرآنية من ذاكرتك ولا تفسرها.)':HASS;
+    const three=sel.value!=='isl'&&(['math','pc','sn'].includes(sel.value)||!!guessSub(q));
+    const ACC=three?'\n(دقة: أجب عن أسئلة الرياضيات والفيزياء والكيمياء والعلوم الطبيعية ولو لم ترد في الكتب. راجع القانون والحساب والوحدات قبل الجواب. لا تخترع أرقاما أو أسماء، وإن لم تكن متأكدا من معلومة فصرح بذلك.)':'';
+    const HS=ACC+(['ar','isl'].includes(sel.value)?'\n\n(أجب بالعربية الفصحى السليمة والدقيقة، وراع النحو والإملاء. إن طلب الإعراب أو الشرح ففصله خطوة خطوة. لا تكتب أي آية قرآنية من ذاكرتك ولا تفسرها.)':HASS);
     /* تعريف القاعدة شيء، والقاعدة نفسها (الصيغة) شيء آخر */
     const asksDef=/(^| )(تعريف|عرف|عرفلي|ما ?(هو|هي) تعرف|definition|definir|definis)( |$)/.test(nq);
     /* كتب التلميذ اسما فقط (قاعدة، قانون، درس، مصطلح): نشرحه دون أن يطلب */
@@ -1856,7 +1887,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const FORM=short?'\n(التلميذ يريد جوابا مختصرا: النقاط الأساسية فقط في خمسة أسطر على الأكثر، من نص الكتاب.)':asksDef?'\n(التلميذ يطلب التعريف: أجب بالتعريف فقط في جملة أو جملتين، دون مثال.)':rule&&wants?'\n(التلميذ يسأل عن قاعدة، وهذا يسبق ما قبله. حلل سؤاله أولا وحدد القاعدة المقصودة بدقة دون أن تكتب التحليل، ثم أجب بهذا الترتيب، واشرحها تلقائيا ولو كتب اسمها فقط: 1) تعريف القاعدة: اسمها وماذا تقول في جملة أو جملتين. 2) كم تساوي: الصيغة أو الرمز المعروفة به، في سطر مستقل مثل ΣF = m × a. 3) معنى كل رمز ووحدته باختصار. 4) شرح بسيط لمتى وكيف تستعمل. 5) مثال قصير محلول. إن كان اسم القاعدة غير واضح أو يحتمل أكثر من قاعدة فاسأله أيها يقصد، ولا تخمن.)':bare?'\n(التلميذ كتب اسما فقط دون سؤال، وهذا يسبق ما قبله: اشرحه تلقائيا شرحا بسيطا: تعريفه، ثم صيغته ورموزها إن كانت له صيغة، ثم مثال قصير. إن كان يحتمل أكثر من معنى فاسأله أيها يقصد. إن لم يكن من الدروس فقل ذلك.)':'';
     const VOICE=aloud?'\n\n(محادثة صوتية، وهذه التعليمات تسبق ما قبلها في شكل الجواب: السؤال منقول من الكلام وقد فيه أخطاء، فافهم المقصود، وإن لم يتضح فاسأل سؤالا قصيرا. أجب كأنك أستاذ يتحدث: ثلاث جمل قصيرة على الأكثر، دون قوائم أو رموز أو أرقام مقتطفات ودون نقل نص الكتاب، ثم اسأل التلميذ سؤالا قصيرا لتتأكد أنه فهم.)':'';
     const ANS=reply?'\n(كلام التلميذ الآن جواب عن سؤالك السابق: قل له هل جوابه صحيح، وصححه بلطف.)':'';
-    const memo=!rule&&!aloud&&!test&&!reply&&known&&'maktaba-ans5:'+(short?'s:':asksDef?'d:':'')+known[1];
+    const memo=!rule&&!aloud&&!test&&!reply&&known&&'maktaba-ans6:'+(short?'s:':asksDef?'d:':'')+known[1];
     let old;try{old=memo&&localStorage.getItem(memo)}catch(e){}
     if(old){if(aloud)speak(old);wait.textContent=old;history.push({role:'assistant',content:old});wait.classList.remove('wait');busy=false;send.disabled=false;down();return}
     try{
@@ -1869,6 +1900,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       if(memo&&!/ليس من ضمن الدروس/.test(d.text))try{localStorage.setItem(memo,d.text)}catch(e){}
       if(/ليس من ضمن الدروس/.test(d.text))extra.length=0;
       else if(found.unreadable)extra.push(note('لم أستطع قراءة نص كتب هذه المادة، فالجواب من المعرفة العامة.'));
+      else if(web.length)extra.push(note('هذا من خارج كتب التطبيق، بحثت عنه. راجع المصدر للتأكد.'));
       else if(!found.top.length)extra.push(note('لم أجد ذلك في الكتب، فالجواب من المعرفة العامة. جرّب المصطلح بالفرنسية.'));
       else if(found.partial)extra.push(note('لم أقرأ كل الكتاب بعد، وسأكمل مع السؤال التالي.'));
       log.append(...extra.splice(0));log.scrollBy({top:wait.getBoundingClientRect().top-log.getBoundingClientRect().top-60,behavior:'smooth'});
@@ -2505,18 +2537,18 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
   /* أجوبة QCM من جدول أول صفحة في التصحيح: الحرف رقم 1 هو جواب السؤال 1. أضف سنة جديدة بسطر واحد */
   const QCM_KEYS={'تصحيح علوم طبيعية 2026.pdf':'cabdccbc','تصحيح علوم طبيعية 2024.pdf':'ccdbbbcb'};
   /* QCM: نقرأ الصفحة الأولى من التصحيح فقط */
-  async function firstPage(name){
+  async function firstPage(name,i=0){
     const saved=scans.get(name)||[...(await index(name)).pages];scans.set(name,saved);
-    if((saved[0]||'').trim().length<150){
+    if((saved[i]||'').trim().length<150){
       const d=await textDoc(name);let w=null;
       try{
-        const p=await d.getPage(1),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        const p=await d.getPage(Math.min(i+1,d.numPages)),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
         await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
         w=await (await ocrLib()).createWorker(['ara','fra']);
-        saved[0]=(await w.recognize(c)).data.text;
+        saved[i]=(await w.recognize(c)).data.text;
       }finally{if(w)w.terminate();d.loadingTask.destroy()}
     }
-    return saved[0].normalize('NFKC').replace(/\s+/g,' ').trim().slice(0,1600);
+    return (saved[i]||'').normalize('NFKC').replace(/\s+/g,' ').trim().slice(0,1600);
   }
   /* حل سؤال: نعرض صفحة التصحيح نفسها (خط اليد لا يُقرأ آليا بدقة) */
   async function showCorrection(card,name,query){
@@ -2539,6 +2571,43 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
     await show(page);
     render(card,'من التصحيح\nهذا حل السؤال من التصحيح الرسمي. إن لم يظهر في هذه الصفحة فانتقل إلى التالية أو السابقة.');
     fig.append(img,cap,nav);card.after(fig);
+  }
+  /* الدرس من كتب المادة: أقرب مقطع إلى السؤال */
+  async function lessonFor(keys){
+    const subject=keyOf(current).split('|')[0],until=Date.now()+12000;
+    let best={text:'',score:1,name:''};
+    for(const name of Object.keys(builtin)){
+      const k=keyOf(name).split('|');
+      if(k[0]!==subject||k[1]!=='k')continue;
+      await Promise.race([index(name).catch(()=>{}),new Promise(ok=>setTimeout(ok,Math.max(0,until-Date.now())))]);
+      const f=bestPart(entry(name).pages,keys);
+      if(f.score>best.score)best={text:f.text,score:f.score,name};
+    }
+    return best;
+  }
+  /* شرح أو «لماذا»: التصحيح أولا، ثم الدرس، ثم الجواب */
+  async function explainAnswer(want,question,qcm,corr,say){
+    let fix='';
+    if(corr.pair){
+      say('أحلل التصحيح…');
+      const known=qcm&&qcm.num?(QCM_KEYS[corr.pair]||'')[qcm.num-1]:'';
+      if(known)fix='جدول أجوبة QCM: السؤال '+qcm.num+' = '+known.toUpperCase();
+      else try{
+        const d=await openDoc(corr.pair);
+        fix=await firstPage(corr.pair,qcm?0:Math.floor((n-1)/doc.numPages*d.numPages));
+      }catch(e){}
+    }else fix=corr.other;
+    say('أبحث عن الدرس…');
+    const lesson=await lessonFor(keysOf(question)).catch(()=>({text:'',name:''}));
+    say('أحلل ثم أجيب…');
+    const head='أنت أستاذ باكالوريا. طلب التلميذ: '+want.slice(0,300)+'\nالسؤال:\n'+question.slice(0,600)+
+      (talk.length?'\nجوابك السابق: '+talk[talk.length-1].a.slice(0,300):'')+
+      '\nحلل التصحيح أولا، ثم اربطه بقاعدة الدرس، وتأكد من اتفاقهما، ثم أعط: الجواب، ثم لماذا هو صحيح، ثم قاعدة الدرس. اشرح ببساطة ولا تخترع. نص التصحيح والدرس مقروء آليا وقد يحوي أخطاء، فإن لم يوجد فيه الجواب فقل إن الشرح منك. دون Markdown أو LaTeX.';
+    const ctx=(fix?'\n'+(corr.pair?'التصحيح الرسمي':'تصحيح امتحان مشابه')+':\n'+fix.slice(0,900):'')+(lesson.text?'\nالدرس:\n'+lesson.text:'');
+    const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:(head+ctx).slice(0,3900-HASS.length)+HASS}]}),signal:AbortSignal.timeout(30000)});
+    const x=await r.json().catch(()=>({}));
+    if(!r.ok||!x.text)throw r.status;
+    return x;
   }
   async function correctionFor(query){
     const none={own:[],other:'',exists:false};
@@ -2665,8 +2734,8 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
         const body=wait.querySelector('.body');wait.classList.remove('wait');
         await showQuran(body,(about&&about.quran)||want);return;
       }
-      const solve=kind==='solve'||/(^| )(حل|احسب|صحح|resou|corrig|solve)/.test(norm(want));
-      const explain=!solve&&(kind==='explain'||/شرح|وضح|فسر|فهمت|عاود|explique|explain/.test(norm(want)));
+      const explain=kind==='explain'||/شرح|وضح|فسر|فهمت|فهمني|عاود|علاش|(^| )(لاش|ليش|علل)|لماذا|pourquoi|justifi|explique|explain|why/.test(norm(want));
+      const solve=!explain&&(kind==='solve'||/(^| )(حل|احسب|صحح|resou|corrig|solve)/.test(norm(want)));
       const row=(await data).row||'';
       const isQcm=/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
       const numIn=t=>(latinDigits(t).match(/(?:^|[^\d.,\/=^])([1-9]|[1-3]\d|40)(?![\d.,\/=^])/)||[])[1];
@@ -2714,7 +2783,9 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       };
       /* نقرأ التصحيح ونسأل بعد كل مقطع، ونتوقف عند أول جواب */
       let d=null,tries=0;
-      if(qcm&&corr.pair){
+      if(explain){
+        d=await explainAnswer(want,chosen||typed,qcm,corr,t=>{if(my===job)status(wait,t)});
+      }else if(qcm&&corr.pair){
         const first=letter&&isChoice?'جدول الأجوبة: السؤال '+qcm.num+' = '+letter.toUpperCase():await firstPage(corr.pair).catch(()=>'');
         if(my!==job)return;
         status(wait,'أفكر…');
