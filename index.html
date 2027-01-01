@@ -1503,7 +1503,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     log.append(n);down();
     try{if(!mine.top.length){const r=await fromBooks(mine.t,status);mine.top=join(mine.top,r.top)}}catch(e){}
     if(lesson!==mine){n.remove();return}
-    n.textContent=mine.top.length?'✅ أنا جاهز. اسألني عن: '+mine.t:'لم أستطع قراءة درس «'+mine.t+'» بعد. يمكنك السؤال وسأحاول من جديد.';
+    n.textContent=mine.top.length?'✅ أنا جاهز. أعرف أنك ستسأل عن درس «'+mine.t+'». اكتب سؤالك، مثلا: التعريف، أو الشروط.':'لم أستطع قراءة درس «'+mine.t+'» بعد. يمكنك السؤال وسأحاول من جديد.';
     for(const t of [mine.t]){
       const c=document.createElement('button');c.type='button';c.className='src';c.textContent='اعرض الدرس';
       c.onclick=()=>{if(!busy&&lesson===mine)chat(t)};n.append(c);
@@ -1514,6 +1514,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     pick.textContent=lesson?'📌 '+lesson.t+' (تغيير)':'📚 اختر الدرس الذي ستسأل عنه';
     if(!unpin.isConnected)pick.after(unpin);
     unpin.hidden=!lesson;
+    text.placeholder=lesson?'اسأل عن: '+lesson.t:'اكتب سؤالك…';
   };
   unpin.onclick=()=>{lesson=null;lastTop=null;history.length=0;pinned()};
   const choose=t=>{
@@ -1746,7 +1747,9 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     let i=0;while(a[i]===b[i])i++;
     return a.slice(i+1)===b.slice(i+1)||a.slice(i+1)===b.slice(i)||a.slice(i)===b.slice(i+1);
   };
+  let scope=null;
   async function findPages(q,wait){
+    const only=scope;
     const year=(latinDigits(q).match(/20[0-2]\d/)||[])[0];
     const onlyExam=askExam.test(q)&&!askCorr.test(q),onlyCorr=askCorr.test(q);
     const type=x=>{const k=keyOf(x).split('|');return k[1]==='k'?'b':k[2]};
@@ -1768,6 +1771,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
         if(!t.full)partial=true;
       }
       t.pages.forEach((raw,i)=>{
+        if(only&&(name!==only.name||i+1<only.first||i+1>only.last))return;
         const text=latinDigits(raw.normalize('NFKC'));
         if(year&&!text.includes(year)&&!name.includes(year))return;
         pages.push({name,page:i+1,type:type(name),x:norm(text).replace(/ة/g,'ه')});
@@ -1942,14 +1946,57 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       .sort((a,b)=>toks(b[1]).length-toks(a[1]).length);
     return ok.find(l=>l[0]===sel.value)||ok[0]||null;
   }
+  /* Chapitre كامل: كل صفحاته. سؤال محدد: صورة واحدة */
+  const ALL=/^(chapitre|chapter|chap|cours|complet|complete|lecon|tout|toute|toutes|tous|images?|photos?|pages?|montre|moi|donne|affiche|(ال)?(فصل|درس|وحده|شابيتر)|كامل|كاملا|كامله|كله|كلها|جميع|كل|صور|صوره|صفحات|اعرض|اريد|عطني|اعطني|نبغي|لي)$/;
+  function chapterOf(q){
+    const t=norm(q).replace(/ة/g,'ه').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const rest=t.filter(w=>!ALL.test(w));
+    const num=rest.length===1&&/^\d{1,2}$/.test(latinDigits(rest[0]))&&t.some(w=>/^(chapitre|chapter|chap|(ال)?(فصل|درس))$/.test(w));
+    if(num)return SAVED.filter(l=>l[0]===sel.value)[latinDigits(rest[0])-1]||null;
+    if(!rest.length)return null;
+    const l=savedLesson(rest.join(' '));
+    if(!l)return null;
+    const bare=w=>w.replace(/^(وال|بال|ال)(?=.{2})/,'');
+    const title=norm(l[1]).replace(/ة/g,'ه').split(/[^\p{L}\p{N}]+/u).map(bare);
+    return rest.map(bare).every(w=>/^(l|d|la|le|les|de|des|du|sur)$/.test(w)||title.some(x=>near(x,w)))?l:null;
+  }
+  async function showChapter(card,l){
+    sel.value=l[0];label();
+    const name=l[2],first=l[3],doc=await textDoc(name);
+    const after=SAVED.filter(x=>x[2]===name&&x[3]>first).map(x=>x[3]);
+    const last=after.length?Math.min(...after)-1:doc.numPages;
+    const head=document.createElement('button');
+    head.type='button';head.className='src';head.dir='auto';
+    head.textContent='📖 '+l[1]+' — ص '+first+(last>first?'–'+last:'');head.onclick=()=>open(name,first);
+    let queue=Promise.resolve();
+    const draw=async(box,n)=>{
+      const page=await doc.getPage(n),v=page.getViewport({scale:1200/page.getViewport({scale:1}).width});
+      const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+      await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+      const img=new Image();img.alt=l[1]+' '+n;img.style.cssText='display:block;width:100%;height:auto;border-radius:12px';
+      img.src=URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)));
+      c.width=c.height=0;box.style.aspectRatio='auto';box.replaceChildren(img);
+    };
+    const seen=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){seen.unobserve(e.target);queue=queue.then(()=>draw(e.target,+e.target.dataset.n)).catch(()=>{e.target.textContent='تعذّر عرض الصفحة '+e.target.dataset.n})}},{rootMargin:'600px'});
+    const boxes=[];
+    for(let n=first;n<=last;n++){
+      const box=document.createElement('div');box.dataset.n=n;
+      box.style.cssText='width:100%;aspect-ratio:1/1.41;margin:6px 0;background:#fff;border-radius:12px';
+      box.textContent='… '+n;boxes.push(box);
+    }
+    card.replaceChildren(head,...boxes);
+    boxes.forEach(b=>seen.observe(b));
+  }
   async function showFound(card,q,ready){
+    const chapter=chapterOf(q);
+    if(chapter){await showChapter(card,chapter);return}
     const saved=!ready&&savedLesson(q);
     if(saved){sel.value=saved[0];label();ready=[{name:saved[2],page:saved[3]}]}
     if(!ready&&await exactAnswer(card,q))return;
     const res=ready?{hits:ready}:await findPages(q,card);
-    if(!res.hits.length){card.textContent=res.partial?'لم أكمل قراءة الملفات. أعد الطلب بعد قليل.':res.unread?'تعذّرت قراءة بعض الملفات. تأكد من الاتصال وأعد الطلب.':'لم أجد ذلك في الكتب ولا في التصحيح لهذه المادة. تأكد من المادة المختارة في الأعلى.';return}
+    if(!res.hits.length){card.dataset.none='1';card.textContent=res.partial?'لم أكمل قراءة الملفات. أعد الطلب بعد قليل.':res.unread?'تعذّرت قراءة بعض الملفات. تأكد من الاتصال وأعد الطلب.':'لم أجد ذلك في الكتب ولا في التصحيح لهذه المادة. تأكد من المادة المختارة في الأعلى.';return}
     const parts=[];
-    for(const h of res.hits){
+    for(const h of res.hits.slice(0,1)){
       const label=document.createElement('button');
       label.type='button';label.className='src';label.dir='auto';
       label.textContent='📖 '+h.name.replace(/\.pdf$/i,'')+' — ص '+h.page;label.onclick=()=>open(h.name,h.page);
@@ -1967,6 +2014,36 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     }
     card.replaceChildren(...parts);
   }
+  const SCHOOLS=[
+    {k:/كلاسيك|اتباعي|احيا|البعث/,n:'المدرسة الكلاسيكية (الاتباعية / الإحيائية)',
+     i:'ظل الشعر العربي قرونا يعاني من الضعف والتكلف، حتى جاءت النهضة الحديثة فظهرت المدرسة الكلاسيكية لتبعثه من جديد، بالعودة إلى نماذج الشعر العربي القديم في عصور ازدهاره. فما ظروف نشأتها؟ ومن أبرز روادها؟ وما خصائصها؟',
+     r:'محمود سامي البارودي (رائدها)، أحمد شوقي، حافظ إبراهيم، معروف الرصافي.',
+     c:'الالتزام بعمود الشعر (الوزن الواحد والقافية الموحدة)، جزالة اللفظ وقوة الأسلوب، محاكاة القدماء ومعارضتهم، الصور البيانية التقليدية، تناول القضايا الوطنية والاجتماعية.'},
+    {k:/رومانس|رومنس|رومانتيك|وجداني|الديوان|ابولو|المهجر/,n:'المدرسة الرومانسية (الوجدانية)',
+     i:'مع مطلع القرن العشرين واتساع الاتصال بالأدب الغربي، ضاق جيل من الشعراء بالتقليد، فظهرت المدرسة الرومانسية التي جعلت الشعر تعبيرا عن ذات الشاعر ووجدانه. فما خصائصها؟ ومن أعلامها؟',
+     r:'خليل مطران (ممهدها). جماعة الديوان: العقاد وشكري والمازني. أبولو: أبو شادي وناجي وعلي محمود طه والشابي. المهجر: جبران وأبو ماضي ونعيمة.',
+     c:'الذاتية وصدق العاطفة، اللجوء إلى الطبيعة، النزعة إلى الحزن والتأمل، سهولة اللغة، الوحدة العضوية، تنويع القوافي.'},
+    {k:/الشعر الحر|شعر التفعيله|الواقعي|مدرسه الحداثه/,n:'مدرسة الشعر الحر (الواقعية)',
+     i:'بعد الحرب العالمية الثانية وما رافقها من تحولات سياسية واجتماعية، احتاج الشعراء إلى شكل أرحب يعبر عن الواقع، فظهر الشعر الحر أواخر الأربعينيات. فما مميزاته؟ ومن رواده؟',
+     r:'بدر شاكر السياب، نازك الملائكة، عبد الوهاب البياتي، صلاح عبد الصبور.',
+     c:'اعتماد التفعيلة بدل البيت، تنوع القافية، التعبير عن هموم الإنسان والمجتمع، توظيف الرمز والأسطورة، لغة قريبة من الحياة، الوحدة العضوية.'},
+    {k:/رمزي/,n:'المدرسة الرمزية',
+     i:'نشأت الرمزية في فرنسا أواخر القرن التاسع عشر، ثم انتقلت إلى الشعر العربي، فآثرت الإيحاء على التصريح. فما خصائصها؟ ومن أعلامها؟',
+     r:'أديب مظهر، سعيد عقل، بشر فارس.',
+     c:'الإيحاء والغموض، استعمال الرمز، العناية بموسيقى الشعر، تراسل الحواس.'}];
+  function schoolAnswer(q){
+    const t=norm(q).replace(/ة/g,'ه').replace(/[؟?.!،]/g,' ').trim();
+    if(t.length>70)return '';
+    const found=SCHOOLS.filter(x=>x.k.test(t));
+    const general=/(المدارس|مدارس)( الشعريه| الادبيه)|^(ال)?مدارس$|^(ال)?مدرسه( الشعريه)?$/.test(t);
+    if(general||(found.length>1))return 'المدارس الشعرية:\n\n'+(found.length?found:SCHOOLS).map(x=>'• '+x.n+'\nالرواد: '+x.r).join('\n\n');
+    const x=found[0];
+    if(!x||!(/مدرس|مقدمه|خصا[ئي]ص|مميزات|رواد|اعلام|تعريف|شعر/.test(t)||t.split(/\s+/).length<3))return '';
+    if(/مقدمه/.test(t))return 'مقدمة عن '+x.n+':\n\n'+x.i;
+    if(/رواد|اعلام|شعراء/.test(t))return 'رواد '+x.n+':\n'+x.r;
+    if(/خصا[ئي]ص|مميزات/.test(t))return 'خصائص '+x.n+':\n'+x.c;
+    return x.n+'\n\n'+x.i+'\n\nالرواد: '+x.r+'\n\nالخصائص: '+x.c;
+  }
   async function chat(q){
     warmExams();
     const aloud=voice;voice=false;hush();
@@ -1974,6 +2051,8 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     if(!/\p{L}/u.test(q)){add('div','msg me',q);add('div','msg','اكتب سؤالك بالكلمات، مثلا: ما هي الأسترة؟');text.value='';text.style.height='';down();return}
     const hello=small.find(x=>x[0].test(norm(q).replace(/ة/g,'ه').replace(/[^\p{L}\p{N} ]/gu,'').replace(/(.)\1{2,}/gu,'$1').trim()));
     if(hello){add('div','msg me',q);add('div','msg',hello[1]);if(aloud)speak(hello[1]);text.value='';text.style.height='';down();return}
+    const school=schoolAnswer(q);
+    if(school){add('div','msg me',q);const a=add('div','msg',school);a.style.whiteSpace='pre-line';quranTalk=false;text.value='';text.style.height='';if(aloud)speak(school);down();return}
     if(isQuran(q)||(quranTalk&&FOLLOW.test(norm(q).trim()))){
       if(isQuran(q)){quranLast=q;quranHits=null}quranTalk=true;pending=false;lastRule=false;lastTop=null;history.length=0;
       add('div','msg me',q);const card=add('div','msg','');text.value='';text.style.height='';down();busy=true;send.disabled=true;
@@ -1996,9 +2075,24 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const pinnedPages=lesson&&q===lesson.t&&lesson.top.length?lesson.top:null;
     const sub=lesson?lesson.sub:guessSub(q);
     if(sub){sel.value=sub;label()}
-    try{await showFound(result,lesson&&q!==lesson.t?lesson.t+' '+q:q,pinnedPages)}
+    try{
+      let ask=q;scope=null;
+      if(lesson&&q!==lesson.t){
+        const words2=norm(q).replace(/ة/g,'ه').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+        const l=SAVED.find(x=>x[0]===lesson.sub&&x[1]===lesson.t);
+        if(words2.every(w=>ALL.test(w)))ask=lesson.t;
+        else if(l){
+          const after=SAVED.filter(x=>x[2]===l[2]&&x[3]>l[3]).map(x=>x[3]);
+          scope={name:l[2],first:l[3],last:after.length?Math.min(...after)-1:Infinity};
+        }else ask=lesson.t+' '+q;
+      }
+      await showFound(result,ask,pinnedPages)
+    }
     catch(e){result.textContent='تعذّر البحث. أعد الطلب.'}
-    busy=false;send.disabled=false;return;
+    scope=null;
+    if(!result.dataset.none){busy=false;send.disabled=false;return}
+    /* لم توجد صفحة: نكمل إلى المساعد الذكي */
+    result.previousSibling.remove();result.remove();
     const bk=g('bk'),name=bk&&!bk.hidden?g('bk-title').textContent:isReading()?current.replace(/\.pdf$/i,''):'';
     add('div','msg me',q);const wait=add('div','msg','… يكتب');down();
     busy=true;send.disabled=true;text.value='';text.style.height='';
