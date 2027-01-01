@@ -1471,6 +1471,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
 <script>
 (()=>{
   const HASS='\n\n(افهم الحسانية الموريتانية جيدا: شنهو=ما هو، علاش ولاش=لماذا، كيفاش=كيف، ذ وذا=هذا، هون=هنا، ذرك=الآن، ياسر=كثير، شوي=قليل، نبغي=أريد، نگد=أستطيع، لاهي=سوف، خالگ=يوجد، يغير=لكن، حگ=بخصوص، گول=قل، عدل=افعل. لغة الجواب: العربية الفصحى أو الفرنسية فقط، ولا تجب بالحسانية أبدا. إن كتب التلميذ أو طلب بالفرنسية فأجب بالفرنسية، وإلا فبالعربية الفصحى.)';
+  const BOOK_ONLY=true;
   const AI_URL='https://bac-ai.nennynem7dez.workers.dev';
   const g=id=>document.getElementById(id),box=g('ai-box'),log=g('ai-log'),text=g('ai-text'),send=g('ai-send'),sel=g('ai-sub');
   const history=[],texts=new Map();
@@ -2031,30 +2032,44 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
      i:'نشأت الرمزية في فرنسا أواخر القرن التاسع عشر، ثم انتقلت إلى الشعر العربي، فآثرت الإيحاء على التصريح. فما خصائصها؟ ومن أعلامها؟',
      r:'أديب مظهر، سعيد عقل، بشر فارس.',
      c:'الإيحاء والغموض، استعمال الرمز، العناية بموسيقى الشعر، تراسل الحواس.'}];
-  /* جواب المدرسة من مذكرة العربية نفسها */
+  /* جواب المدرسة من مذكرة العربية نفسها، ولا شيء غيرها */
+  const ASPECTS=[
+    {n:'الخصائص',q:/خصا[ئي]ص|مميزات/,p:/خصا[ئي]ص|مميزات/},
+    {n:'الشعار',q:/شعار|شعر(ه|ها)(?![\u0621-\u064a])/,p:/شعار/},
+    {n:'الرواد',q:/رواد|اعلام|شعراء/,p:/رواد|اعلام/},
+    {n:'المقدمة',q:/مقدمه|نشا/,p:/مقدمه|نشا|ظهر/}];
+  const FOLLOWSCHOOL=/^(و?(ما|هي|هو|عن|اذكر|شنهي|شنهو|خصا[ئي]ص(ها)?|مميزات(ها)?|شعار(ها|ه)?|شعر(ها|ه)|رواد(ها)?|اعلامها|نشاتها)( |$))+$/;
+  let lastSchool=null;
   async function schoolFromBook(card,school,q){
     const name='مذكرة اللغة العربية - محمد البناني.pdf';
     await index(name);
     const pages=entry(name).pages.map(x=>norm(x.normalize('NFKC')).replace(/ة/g,'ه'));
     const key=new RegExp(school.k.source+'|كلسيكي|كالسيكي','g');
     const t=norm(q).replace(/ة/g,'ه');
-    const aspect=/خصا[ئي]ص|مميزات/.test(t)?/خصا[ئي]ص|مميزات/:/شعار/.test(t)?/شعار/:/رواد|اعلام|شعراء/.test(t)?/رواد|اعلام/:/مقدمه|نشا/.test(t)?/مقدمه|نشا|ظهر/:null;
     let best=-1,most=0;
     pages.forEach((x,i)=>{
       const hits=(x.match(key)||[]).length;
       if(!hits)return;
       let score=Math.min(hits,6)+['مدرس','نشا','خصا','رواد','شعار'].filter(w=>x.includes(w)).length*2;
-      if(aspect&&aspect.test(x))score+=8;
       /* صفحة تذكر كل المدارس غالبا فهرس */
       if(SCHOOLS.filter(o=>o.k.test(x)).length>2)score-=6;
       if(score>most){most=score;best=i}
     });
     if(best<0)return false;
+    const show=new Set(),missing=[],wanted=ASPECTS.filter(a=>a.q.test(t));
+    for(const a of wanted){
+      /* من صفحة المدرسة وثلاث صفحات بعدها */
+      const i=pages.findIndex((x,n)=>n>=best&&n<=best+3&&a.p.test(x));
+      if(i<0)missing.push(a.n);
+      show.add(i<0?best:i);
+    }
+    if(!wanted.length)for(let i=best;i<Math.min(pages.length,best+3);i++)show.add(i);
     const doc=await textDoc(name);
     try{
       const parts=[];
-      for(let n=best+1;n<=Math.min(doc.numPages,best+(aspect?1:3));n++){
-        const head=document.createElement('button');
+      if(missing.length){const m=document.createElement('b');m.textContent='لم أجد في المذكرة: '+missing.join('، ')+'. هذه صفحة المدرسة.';parts.push(m)}
+      for(const i of [...show].sort((a,b)=>a-b)){
+        const n=i+1,head=document.createElement('button');
         head.type='button';head.className='src';head.dir='auto';
         head.textContent='📖 مذكرة العربية — ص '+n;head.onclick=()=>open(name,n);
         const page=await doc.getPage(n),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width});
@@ -2067,6 +2082,13 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     }finally{doc.loadingTask.destroy()}
     return true;
   }
+  /* حفظ نص كل الكتب على الجهاز عند أول فتح للمساعد، والعربية أولا */
+  let memorized=false;
+  g('ai-fab').addEventListener('click',()=>{
+    if(memorized)return;memorized=true;
+    let job=Promise.resolve();
+    for(const name of allBooks().sort((a,b)=>b.includes('العربية')-a.includes('العربية')))job=job.then(()=>index(name)).catch(()=>{memorized=false});
+  });
   function schoolAnswer(q){
     const t=norm(q).replace(/ة/g,'ه').replace(/[؟?.!،]/g,' ').trim();
     if(t.length>70)return '';
@@ -2087,16 +2109,21 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     if(!/\p{L}/u.test(q)){add('div','msg me',q);add('div','msg','اكتب سؤالك بالكلمات، مثلا: ما هي الأسترة؟');text.value='';text.style.height='';down();return}
     const hello=small.find(x=>x[0].test(norm(q).replace(/ة/g,'ه').replace(/[^\p{L}\p{N} ]/gu,'').replace(/(.)\1{2,}/gu,'$1').trim()));
     if(hello){add('div','msg me',q);add('div','msg',hello[1]);if(aloud)speak(hello[1]);text.value='';text.style.height='';down();return}
-    const school=schoolAnswer(q);
-    if(school){
+    const st=norm(q).replace(/ة/g,'ه').replace(/[؟?.!،]/g,' ').replace(/\s+/g,' ').trim();
+    const followSchool=!!lastSchool&&!lesson&&FOLLOWSCHOOL.test(st)&&ASPECTS.some(a=>a.q.test(st));
+    if(followSchool||schoolAnswer(q)){
       add('div','msg me',q);const a=add('div','msg','🔎 أبحث في مذكرة العربية…');quranTalk=false;text.value='';text.style.height='';down();
-      const t=norm(q).replace(/ة/g,'ه'),one=SCHOOLS.filter(x=>x.k.test(t));
-      busy=true;send.disabled=true;
-      const ok=one.length===1&&await schoolFromBook(a,one[0],q).catch(()=>false);
+      const one=followSchool?[lastSchool]:SCHOOLS.filter(x=>x.k.test(st));
+      if(one.length!==1){a.textContent='اسأل عن مدرسة واحدة: الكلاسيكية، أو الرومانسية، أو الشعر الحر، أو الرمزية.';return}
+      lastSchool=one[0];busy=true;send.disabled=true;
+      let ok=false,failed=false;
+      try{ok=await schoolFromBook(a,lastSchool,q)}catch(e){failed=true}
       busy=false;send.disabled=false;
-      if(!ok){a.textContent=(one.length===1?'لم أستطع إيجادها في المذكرة، وهذا ملخص عام:\n\n':'')+school;a.style.whiteSpace='pre-line';if(aloud)speak(school)}
+      if(!ok)a.textContent=failed?'تعذّرت قراءة المذكرة. تأكد من الاتصال وأعد السؤال.':'لم أجد ذلك في مذكرة العربية.';
+      if(aloud)speak(ok?'هذا ما في المذكرة':a.textContent);
       return;
     }
+    lastSchool=null;
     if(isQuran(q)||(quranTalk&&FOLLOW.test(norm(q).trim()))){
       if(isQuran(q)){quranLast=q;quranHits=null}quranTalk=true;pending=false;lastRule=false;lastTop=null;history.length=0;
       add('div','msg me',q);const card=add('div','msg','');text.value='';text.style.height='';down();busy=true;send.disabled=true;
@@ -2135,7 +2162,8 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     catch(e){result.textContent='تعذّر البحث. أعد الطلب.'}
     scope=null;
     if(!result.dataset.none){busy=false;send.disabled=false;return}
-    /* لم توجد صفحة: نكمل إلى المساعد الذكي */
+    /* من الكتاب فقط: إن لم توجد صفحة لا نسأل الذكاء الاصطناعي ولا ويكيبيديا */
+    if(BOOK_ONLY){busy=false;send.disabled=false;if(aloud)speak(result.textContent);return}
     result.previousSibling.remove();result.remove();
     const bk=g('bk'),name=bk&&!bk.hidden?g('bk-title').textContent:isReading()?current.replace(/\.pdf$/i,''):'';
     add('div','msg me',q);const wait=add('div','msg','… يكتب');down();
