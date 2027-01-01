@@ -1518,7 +1518,77 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     text.placeholder=lesson?'اسأل عن: '+lesson.t:'اكتب سؤالك…';
   };
   unpin.onclick=()=>{lesson=null;lastTop=null;history.length=0;pinned()};
+  /* دروس العربية: العنوان، أول صفحة، آخر صفحة، كلمات البحث، أسئلة (الجواب الصحيح أولا) */
+  const AR=[
+  ['مقدمة النهضة الأدبية',2,2,'نهضه|نهضه ادبيه',[['ما التيارات الأدبية للنهضة؟','الكلاسيكي والرومانسي والشعر الحر','الواقعي والرمزي والسريالي','المدح والهجاء والرثاء']]],
+  ['المدرسة الكلاسيكية',2,3,'كلاسيكيه|مدرسه كلاسيكيه|اتباعيه',[['من مميزات الكلاسيكية شكلا:','وحدة البيت','الوحدة العضوية','إحلال السطر محل البيت']]],
+  ['نص حافظ إبراهيم',3,4,'حافظ|حافظ ابراهيم',[['بم لقب حافظ إبراهيم؟','شاعر النيل','شاعر الخضراء','أمير الشعراء'],['بلسان من يتحدث الشاعر في النص؟','اللغة العربية','مصر','المرأة']]],
+  ['المدرسة الرومانسية',4,5,'رومانسيه|مدرسه رومانسيه|رومنسيه',[['من الجسر بين الكلاسيكية والرومانسية؟','خليل مطران','أحمد شوقي','جبران']]],
+  ['نص الشابي',5,5,'شابي',[['لُقب الشابي بـ:','شاعر الخضراء','شاعر النيل','شاعر المهجر']]],
+  ['الشعر الحر',6,6,'شعر حر',[['من خصائص الشعر الحر:','تعدد القافية والروي','وحدة القافية','وحدة البيت']]],
+  ['نص نازك الملائكة',6,7,'نازك|ملائكه',[['أين ولدت نازك الملائكة؟','العراق','تونس','لبنان']]],
+  ['الجملة الحالية',8,8,'حال|حاليه|جمله حاليه',[['من شروط الجملة الحالية:','أن تكون خبرية','أن تكون طلبية','أن تبدأ بسوف']]],
+  ['الجملة النعتية',9,9,'نعت|نعتيه|جمله نعتيه',[['يشترط في منعوت الجملة أن يكون:','نكرة محضة','معرفة','محذوفا']]],
+  ['التفاوض والمقابلة',10,10,'تفاوض|مقابله',[['من مهارات المفاوض:','عدم كشف الأوراق دفعة واحدة','الانفعال','الغموض في التعبير']]],
+  ['المباحث الفلكية عند العرب',10,11,'فلك|فلكيه',[['من أثبت دوران الأرض حول محورها في النص؟','البيروني','ابن البيطار','ابن الهيثم']]],
+  ['نص ابن الهيثم',11,11,'ابن هيثم|هيثم',[['ما أشهر كتب ابن الهيثم؟','المناظر','القانون','الحاوي']]],
+  ['نص ابن البيطار (إكليل الجبل)',11,12,'ابن بيطار|بيطار|اكليل جبل',[['بم اشتهر ابن البيطار؟','علم النبات والأدوية','الفلك','الجغرافيا']]],
+  ['الجملة الواقعة فاعلا ونائب فاعل',12,13,'فاعل|نائب فاعل',[['نائب الفاعل في الأصل:','مفعول به','مبتدأ','حال']]],
+  ['الجملة الواقعة مبتدأ أو اسما لناسخ',13,14,'مبتدا|اسم ناسخ',[['جملة «أنذرتهم» بعد همزة التسوية:','مبتدأ مؤخر','خبر','حال']]],
+  ['الجملة الواقعة خبرا',14,15,'خبر',[['محل جملة خبر «كان»:','النصب','الرفع','الجر']]],
+  ['مهارة تقديم عرض',15,15,'عرض|تقديم عرض',[['ينقسم العرض إلى:','شفهي وكتابي','طويل وقصير','علمي وأدبي']]],
+  ['الخطاب الإشهاري',15,16,'اشهار|اشهاري|خطاب اشهاري',[['مكونا الخطاب الإشهاري:','إخباري وإيحائي','سردي ووصفي','شكلي ومضموني']]],
+  ['الخطاب الفني',16,16,'فني|خطاب فني|قصه|روايه|مسرح|سينما',[['الفن السابع هو:','السينما','المسرح','الرسم']]],
+  ['صلة الموصول',16,17,'صله|موصول|صله موصول',[['إعراب جملة صلة الموصول:','لا محل لها من الإعراب','في محل رفع','في محل جر']]],
+  ['الاشتقاق',17,18,'اشتقاق',[['كم عدد المشتقات من أسماء المعاني؟','عشرة','سبعة','خمسة']]],
+  ['العمل ضمن فريق',18,18,'فريق|عمل فريق',[['فريق العمل يعمل من أجل:','هدف مشترك','أهداف فردية','المنافسة بين أفراده']]],
+  ['مجتمع المعرفة',18,19,'مجتمع معرفه|معرفه',[['كاتب نص مجتمع المعرفة:','مصطفى القباج','الجابري','عبد الغفار شكر']]],
+  ['حوار الحضارات',19,20,'حوار حضارات|حضارات|جابري',[['جوهر علاقة الغرب بالعرب حسب الكاتب:','المصالح','اللغة','الرياضة']]],
+  ['المجتمع المدني',20,21,'مجتمع مدني|مدني',[['المجتمع المدني يقع بين:','الأسرة والدولة','الدولة والجيش','الشركات والأسواق']]],
+  ['التضاد',21,22,'تضاد|اضداد',[['التضاد هو:','دلالة كلمة على معنيين متضادين','اتفاق كلمتين في المعنى','أخذ كلمة من أخرى']]],
+  ['الترادف',22,23,'ترادف',[['من أسباب الترادف:','تعدد اللهجات','وحدة اللهجة','قلة الصفات']]],
+  ['الجملة الواقعة في محل جر بالإضافة',23,24,'اضافه|مضاف|مضاف اليه',[['من الظروف الملازمة للإضافة إلى الجمل:','حيث','أمس','هنا']]],
+  ['مهارة إعداد ورقة عمل',24,24,'ورقه عمل',[['ورقة العمل ينبغي أن تكون:','معتدلة الحجم','طويلة جدا','بلا مصادر']]]];
+  const arN=x=>(' '+x.replace(/[\u064B-\u0652ـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/[^\p{L}\p{N}]+/gu,' ')+' ').replace(/ (?:[وبل]?ال|لل)/g,' ');
+  function arFind(q){
+    if(q.length>90)return null;
+    const t=arN(q);let best=null,len=0;
+    for(const l of AR)for(const k of [l[0],...l[3].split('|')]){const w=arN(k);if(w.length>len&&t.includes(w)){best=l;len=w.length}}
+    return best;
+  }
+  function arQuiz(list){
+    let i=0,score=0;const card=add('div','msg','');down();
+    const next=()=>{
+      if(i>=list.length){card.textContent='انتهى الاختبار ✅ نتيجتك: '+score+' من '+list.length;return}
+      const [q,right,...wrong]=list[i],h=document.createElement('b');h.textContent=(i+1)+'/'+list.length+' — '+q;card.replaceChildren(h);
+      let done=false;
+      for(const o of [right,...wrong].sort(()=>Math.random()-.5)){
+        const b=document.createElement('button');b.type='button';b.className='src';b.textContent=o;b.style.cssText='display:block;width:100%;min-height:44px;margin-top:8px';
+        b.onclick=()=>{if(done)return;done=true;if(o===right){score++;b.textContent='✅ '+o}else b.textContent='❌ '+o+' — الصحيح: '+right;
+          const n=document.createElement('button');n.type='button';n.className='src';n.textContent='التالي';n.style.cssText='display:block;margin-top:12px;min-height:44px';n.onclick=()=>{i++;next();down()};card.append(n);down()};
+        card.append(b);
+      }
+    };
+    next();
+  }
+  async function arShow(l){
+    const name='مذكرة اللغة العربية - محمد البناني.pdf',card=add('div','msg','⏳ أفتح درس: '+l[0]);down();
+    try{
+      const doc=await textDoc(name),parts=[],t=document.createElement('b');t.textContent=l[0];
+      const test=document.createElement('button');test.type='button';test.className='src';test.textContent='📝 اختبرني في هذا الدرس';test.onclick=()=>arQuiz(l[4]);
+      parts.push(t,test);
+      try{for(let n=l[1];n<=l[2];n++){
+        const head=document.createElement('button');head.type='button';head.className='src';head.textContent='📖 ص '+n;head.onclick=()=>open(name,n);
+        const page=await doc.getPage(n),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width}),c=document.createElement('canvas');
+        c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        c.style.cssText='display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:12px;background:#fff';parts.push(head,c);
+      }}finally{doc.loadingTask.destroy()}
+      card.replaceChildren(...parts);
+    }catch(e){card.textContent='تعذّرت قراءة المذكرة. تأكد من الاتصال وأعد المحاولة.'}
+  }
   const choose=t=>{
+    const a=sel.value==='ar'&&AR.find(x=>x[0]===t);
+    if(a){lesson=null;pinned();arShow(a);return}
     const l=SAVED.find(x=>x[0]===sel.value&&x[1]===t);
     lesson={t,sub:sel.value,top:l?[{name:l[2],page:l[3],text:l[4]}]:[]};
     lastTop=null;history.length=0;
@@ -2110,6 +2180,11 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     const hello=small.find(x=>x[0].test(norm(q).replace(/ة/g,'ه').replace(/[^\p{L}\p{N} ]/gu,'').replace(/(.)\1{2,}/gu,'$1').trim()));
     if(hello){add('div','msg me',q);add('div','msg',hello[1]);if(aloud)speak(hello[1]);text.value='';text.style.height='';down();return}
     const st=norm(q).replace(/ة/g,'ه').replace(/[؟?.!،]/g,' ').replace(/\s+/g,' ').trim();
+    if(sel.value==='ar'){
+      const test=/اختبر|امتحني|اختبار/.test(q),l=arFind(q);
+      if(l||(test&&!/20\d\d|باك/.test(q))){add('div','msg me',q);text.value='';text.style.height='';down();
+        if(test)arQuiz(l?l[4]:AR.flatMap(x=>x[4]));else arShow(l);return}
+    }
     const followSchool=!!lastSchool&&!lesson&&FOLLOWSCHOOL.test(st)&&ASPECTS.some(a=>a.q.test(st));
     if(followSchool||schoolAnswer(q)){
       add('div','msg me',q);const a=add('div','msg','🔎 أبحث في مذكرة العربية…');quranTalk=false;text.value='';text.style.height='';down();
@@ -3253,7 +3328,7 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
   pick.onclick=async()=>{
     if(!panel.hidden){shutList();return}
     const sub=sel.value;panel.hidden=false;panel.style.display='flex';pick.textContent='✕ إغلاق الدروس';pick.setAttribute('aria-expanded','true');
-    const found=LESSONS[sub]||[];
+    const found=sub==='ar'?AR.map(x=>x[0]):LESSONS[sub]||[];
     panel.textContent=found.length?'':'كتاب هذه المادة صور، ولا أستطيع قراءته بعد.';
     const search=document.createElement('input');search.type='search';search.dir='auto';search.placeholder='🔎 ابحث عن درس';search.style.cssText='min-height:44px;flex:none;border-radius:12px;border:2px solid var(--a);padding:0 12px;font:inherit;background:var(--card);color:var(--ink);position:sticky;top:0';
     if(found.length)panel.append(search);
