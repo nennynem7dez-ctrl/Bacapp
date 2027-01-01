@@ -2599,13 +2599,14 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
   async function readArea(area){
     const book=bookOpen();
     const els=book?[...g('bk-pages').children].filter(el=>el.querySelector('canvas,img')):[g('page')];
-    let chosen='',whole='',row='',pdf=null,own=false;
+    let chosen='',whole='',row='',pdf=null,own=false,spot=null;
     try{
       for(const el of els){
         const r=el.getBoundingClientRect(),a=area||{x0:0,x1:innerWidth,y0:0,y1:innerHeight};
         const L=Math.max(a.x0,r.left),R=Math.min(a.x1,r.right),T=Math.max(a.y0,r.top),B=Math.min(a.y1,r.bottom);
         if(R-L<8||B-T<8)continue;
         const num=book?Number(el.dataset.p):n;
+        if(area&&!book)spot={page:num,top:(T-r.top)/r.height,bottom:(B-r.top)/r.height};
         let items=[],part='';
         try{
           if(!pdf){if(book){pdf=await textDoc(lastSeen.name);own=true}else pdf=doc}
@@ -2638,7 +2639,7 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       }
     }finally{if(own&&pdf)pdf.loadingTask.destroy()}
     const tidy=t=>t.normalize('NFKC').replace(/\s+/g,' ').trim();
-    return {chosen:area?tidy(chosen):'',whole:tidy(whole),row:area?tidy(row):''};
+    return {chosen:area?tidy(chosen):'',whole:tidy(whole),row:area?tidy(row):'',spot};
   }
   /* أقرب مقطع من التصحيح إلى السؤال */
   const scans=new Map();
@@ -2853,6 +2854,70 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
     act('استماع','<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6"/>',l=>{if(speechSynthesis.speaking){hush();l.textContent='استماع'}else{speak(t);l.textContent='إيقاف'}});
     d.append(acts);
   };
+  /* تصحيح المحدد فقط: رقم التمرين والسؤال من مكان التحديد، ثم نقص جوابه من التصحيح */
+  const posCache=new Map();
+  async function posLines(name,say){
+    if(posCache.has(name))return posCache.get(name);
+    let out=(await linesOf(name)).slice();
+    const d=await textDoc(name);let w=null;
+    try{
+      for(let i=1;i<=Math.min(d.numPages,25);i++){
+        if(out.filter(l=>l.page===i).length>=5)continue;
+        say('أقرأ الصفحة '+i+'…');
+        const p=await d.getPage(i),v=p.getViewport({scale:2.5}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        w=w||await (await ocrLib()).createWorker(['ara','fra']);
+        const read=(await w.recognize(c)).data.lines||[];
+        out=out.filter(l=>l.page!==i).concat(read.map(l=>({page:i,y:l.bbox.y0/c.height,x:norm(latinDigits(l.text.normalize('NFKC'))).trim()})));
+      }
+    }finally{if(w)w.terminate();d.loadingTask.destroy()}
+    out.sort((a,b)=>a.page-b.page||a.y-b.y);
+    posCache.set(name,out);return out;
+  }
+  async function showSelected(card,exam,corr,spot,say){
+    const E=await posLines(exam,say);
+    const inside=l=>l.page===spot.page&&l.y>=spot.top-.012&&l.y<=spot.bottom-.004;
+    const before=l=>l.page<spot.page||(l.page===spot.page&&l.y<spot.top-.012);
+    let ex=0,year='',mark=null;const picks=[];
+    const years=exam.match(/20[0-2]\d/g)||[];
+    if(years.length===1)year=years[0];
+    for(const l of E){
+      const sel_=inside(l);
+      if(!sel_&&!before(l))continue;
+      if(years.length!==1){const y=l.x.match(/(?:bac|باكالوريا|دور[هة]|session)\D{0,25}(20[0-2]\d)/);if(y)year=y[1]}
+      const h=exOf(l.x);
+      if(h){ex=h;mark=null;if(sel_)picks.push({ex:h,qn:0,part:''});continue}
+      const m=markOf(l.x);
+      if(m){mark=m;if(sel_)picks.push({ex,qn:m.n,part:m.part})}
+    }
+    /* التحديد داخل نص سؤال دون رقمه: نأخذ رقم السؤال الذي فوقه */
+    if(!picks.length&&mark)picks.push({ex,qn:mark.n,part:mark.part});
+    /* إن حدد أسئلة بعينها فلا نعرض التمرين كاملا بسبب عنوانه */
+    const list=picks.filter(p=>p.qn||!picks.some(q=>q.ex===p.ex&&q.qn));
+    if(!list.length)return false;
+    const C=await posLines(corr,say),named=corr.includes(year),found=[],seen=new Set();
+    let missed=0;
+    for(const p of list){
+      const r=p.ex?locate(C,{...p,year,named}):null;
+      if(!r||!r.exact||r.to<=r.from){missed++;continue}
+      const key=r.from+'-'+r.to;
+      if(!seen.has(key)){seen.add(key);found.push({p,r})}
+    }
+    if(!found.length)return false;
+    const all=[];
+    for(const {p,r} of found){
+      const title=document.createElement('b');title.textContent='تمرين '+p.ex+(p.qn?' — سؤال '+p.qn+(p.part?' '+p.part:''):'');
+      all.push(title);
+      const temp=document.createElement('div');
+      for(const el of await showPart(temp,corr,C,r)){
+        if(el.tagName!=='CANVAS')continue;
+        const f=document.createElement('figure'),img=new Image();img.alt=title.textContent;img.src=el.toDataURL('image/jpeg',.9);img.style.width='100%';f.append(img);all.push(f);
+      }
+    }
+    if(missed){const n=document.createElement('b');n.textContent='لم أجد جواب بعض ما حددته.';all.push(n)}
+    card.replaceChildren(...all);
+    return true;
+  }
   async function askLens(kind){
     if(working)return;
     const follow=lp.open,box=follow?lpq:lq;
@@ -2882,7 +2947,7 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
         await showQuran(body,(about&&about.quran)||want);return;
       }
       const explain=kind==='explain'||/شرح|وضح|فسر|فهمت|فهمني|عاود|علاش|(^| )(لاش|ليش|علل)|لماذا|pourquoi|justifi|explique|explain|why/.test(norm(want));
-      const solve=!explain&&(kind==='solve'||/(^| )(حل|احسب|صحح|resou|corrig|solve)/.test(norm(want)));
+      const solve=!explain&&(kind==='solve'||/(^| )(حل|احسب|صحح|تصحيح|resou|corrig|solve)/.test(norm(want)));
       const row=(await data).row||'';
       const isQcm=/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
       const numIn=t=>(latinDigits(t).match(/(?:^|[^\d.,\/=^])([1-9]|[1-3]\d|40)(?![\d.,\/=^])/)||[])[1];
@@ -2897,13 +2962,18 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
         return;
       }
       if(solve&&!follow&&!qcm&&!bookOpen()&&pairName()){
-        status(wait,'أفتح صفحة التصحيح…');
-        try{
-          await showCorrection(wait,pairName(),chosen||typed);
-          talk.push({q:want,a:'عرضت صفحة التصحيح الرسمي'});
-          return;
-        }catch(e){}
+        const pair=pairName(),exam=current,spot=(await data).spot,body=wait.querySelector('.body');
+        let ok=false;
+        status(wait,'أبحث عن تصحيح ما حددته…');
+        try{if(spot)ok=await showSelected(body,exam,pair,spot,t=>{if(my===job)status(wait,t)})}catch(e){}
         if(my!==job)return;
+        if(ok){wait.classList.remove('wait');talk.push({q:want,a:'عرضت تصحيح الجزء المحدد فقط'});return}
+        /* لا نعرض الصفحة كاملة إلا إذا طلبها التلميذ */
+        done('لم أستطع عزل تصحيح الجزء المحدد وحده. حدد السؤال مع رقمه وحاول مرة أخرى.');
+        const all=document.createElement('button');all.type='button';all.className='src';all.textContent='اعرض صفحة التصحيح كاملة';
+        all.onclick=()=>{all.remove();showCorrection(wait,pair,chosen||typed).catch(()=>done('تعذّر فتح التصحيح.'))};
+        wait.after(all);
+        return;
       }
       status(wait,qcm?'أقرأ أول صفحة من التصحيح…':'أبحث في التصحيح…');
       const corr=await correctionFor(chosen||typed).catch(()=>({own:[],other:'',exists:!!pairName()}));
