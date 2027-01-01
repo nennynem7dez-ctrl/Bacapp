@@ -2550,6 +2550,8 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     try{
       corrData=corrData||JSON.parse(g('corr-data').textContent);
       const d=await openDoc(name);hit=corrData[k[0]+'|'+d.numPages]||null;
+      const ys=[...new Set(name.match(/20[0-2]\d/g)||[])];
+      if(!hit&&ys.length===1){const p=segPages(k[0]+'|'+k[1]+'|'+ys[0]);if(p&&p.length===d.numPages)hit=p}
       if(!(name in builtin))d.loadingTask.destroy();
     }catch(e){return null}
     preCache.set(name,hit);return hit;
@@ -2964,7 +2966,36 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
     if(navigator.vibrate)navigator.vibrate(20)};
   const closeLens=()=>{if(lens.hidden)return;picked=null;job++;working=false;lens.classList.remove('busy');if(ear){ear.onend=null;ear.abort();ear=null;lmic.setAttribute('aria-pressed','false')}lens.hidden=true;clearInk();g('ai-fab').style.visibility=''};
   const openChat=g('ai-fab').onclick;
-  g('ai-fab').onclick=()=>{if(isReading()||bookOpen())openLens();else openChat()};
+  g('ai-fab').onclick=()=>{if(isReading()||bookOpen()){openLens();floatLens(!bookOpen())}else openChat()};
+  /* داخل الامتحان: خانة بحث عائمة تُسحب إلى أي مكان */
+  const dock=g('lens-dock'),grip=document.createElement('div');
+  grip.id='lens-grip';grip.setAttribute('aria-label','اسحب لتحريك خانة البحث');grip.innerHTML='<i></i>';
+  g('lens-bar').before(grip);
+  const floatCss=document.createElement('style');
+  floatCss.textContent='#lens-grip{display:none}#lens.float #lens-dock{width:min(360px,calc(100% - 24px))}#lens.float #lens-grip{display:flex;justify-content:center;align-self:center;margin-bottom:-6px;padding:9px 28px;border-radius:99px;background:var(--lz-s);border:1px solid var(--lz-line);box-shadow:0 4px 14px #00000033;touch-action:none;cursor:grab}#lens-grip i{width:40px;height:5px;border-radius:99px;background:var(--lz-m)}#lens.float #lens-bar{touch-action:none}#lens.float #lens-bar button{width:38px!important;height:38px!important}';
+  document.head.append(floatCss);
+  let dx=0,dy=0,hold=null;
+  const moveDock=(x,y)=>{
+    dock.style.translate='none';
+    if(!lens.classList.contains('float'))return;
+    /* offset* لا تتأثر بحركة الظهور */
+    const L=dock.offsetLeft,T=dock.offsetTop,W=dock.offsetWidth,H=dock.offsetHeight;
+    dx=Math.max(8-L,Math.min(x,innerWidth-8-L-W));
+    dy=Math.min(Math.max(y,8-T),innerHeight-8-T-H);
+    dock.style.translate=dx+'px '+dy+'px';
+  };
+  const floatLens=on=>{
+    lens.classList.toggle('float',on);
+    if(on){setPen(false);lq.placeholder='ابحث أو اسأل…'}
+    moveDock(dx,dy);
+  };
+  for(const el of [grip,g('lens-bar')]){
+    el.addEventListener('pointerdown',e=>{if(!lens.classList.contains('float')||e.target.closest('button,input'))return;e.preventDefault();el.setPointerCapture(e.pointerId);hold={x:e.clientX-dx,y:e.clientY-dy}});
+    el.addEventListener('pointermove',e=>{if(hold)moveDock(e.clientX-hold.x,e.clientY-hold.y)});
+    el.addEventListener('pointerup',()=>hold=null);el.addEventListener('pointercancel',()=>hold=null);
+  }
+  if(window.ResizeObserver)new ResizeObserver(()=>{if(!lens.hidden)moveDock(dx,dy)}).observe(dock);
+  addEventListener('resize',()=>{if(!lens.hidden)moveDock(dx,dy)});
   g('lens-x').onclick=closeLens;
   addEventListener('popstate',closeLens);
   addEventListener('resize',()=>{if(!lens.hidden&&Math.round(ink.width/(devicePixelRatio||1))!==innerWidth)sizeInk()});
@@ -3006,7 +3037,7 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
     if(x1-x0<20&&y1-y0<20){clearInk();return}
     /* خط مستقيم تحت السؤال أو فوقه: نأخذ ما حوله */
     if(y1-y0<36){y0-=44;y1+=16}
-    sel2={x0:x0-8,x1:x1+8,y0,y1};
+    sel2={x0:x0-8,x1:x1+8,y0,y1,stroke:y1-y0===Math.max(...ys)-Math.min(...ys)+60?Math.max(...ys):0};
     ink.getContext('2d').clearRect(0,0,ink.width,ink.height);placeBox();selBox.hidden=false;
     lens.classList.add('picked');if(navigator.vibrate)navigator.vibrate(15);
     choosePick(sel2);
@@ -3023,7 +3054,7 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
         const L=Math.max(a.x0,r.left),R=Math.min(a.x1,r.right),T=Math.max(a.y0,r.top),B=Math.min(a.y1,r.bottom);
         if(R-L<8||B-T<8)continue;
         const num=Number(el.dataset.p);
-        if(area&&!book&&!spot)spot={page:num,top:(T-r.top)/r.height,bottom:(B-r.top)/r.height};
+        if(area&&!book&&!spot)spot={page:num,top:(T-r.top)/r.height,bottom:(B-r.top)/r.height,mid:((area.stroke||(T+B)/2)-r.top)/r.height,line:!!area.stroke};
         let items=[],part='';
         try{
           if(!pdf){if(book){pdf=await textDoc(lastSeen.name);own=true}else pdf=doc}
@@ -3340,6 +3371,41 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
     card.replaceChildren(...all);
     return true;
   }
+  /* أجوبة QCM مقروءة من جداول التصحيح، وصفحات تصحيح كل سنة */
+  const QCM_ALL={"math|n|2026":["B","C","A","A","C","B"],"math|n|2025":["A","C","B","A","B","A"],"math|n|2024":["A","B","C","B","B","A"],"math|n|2023":["C","A","B","A","B","C"],"math|n|2022":["C","B","A","B","C","A"],"math|n|2021":["C","C","B","A","A","A"],"math|n|2020":["B","A","B","A","B","B"],"math|n|2019":["C","B","A","A","B","C"],"math|n|2018":["A","B","A","C","B","B","C"],"math|n|2017":["A","C","A","C","A","A"],"math|n|2014":["C","B","B","C","B"],"math|n|2013":["A","B","A","C","A"],"math|n|2012":["A","B","B","B","A","C"],"math|n|2010":["A","A","B","C","C"],"pc|n|2025":["A","A+B","A","B+C","B أو B+C"],"pc|n|2024":["B","B","B","A+B","A"],"pc|n|2023":["C","B","A","C"],"pc|c|2025":["A","A+B","A","B","B+C"],"pc|c|2024":["A+B","B","B","C","B+C"],"pc|c|2023":["A+C","A","B+C","A","B"],"sn|n|2026":["C","A","B","D","C","C","B","C"],"sn|n|2024":["C","C","D","B","B","B","C","B"],"sn|n|2023":["C","B","B","B","C","A","B","C"]};
+  const SEG={"math|n|2026":["math|125",1,12],"math|n|2025":["math|125",13,18],"math|n|2024":["math|125",19,26],"math|n|2023":["math|125",27,33],"math|n|2022":["math|125",34,38],"math|n|2021":["math|125",39,45],"math|n|2020":["math|125",46,57],"math|n|2019":["math|125",58,69],"math|n|2018":["math|125",70,75],"math|n|2017":["math|125",76,86],"math|n|2014":["math|125",87,96],"math|n|2013":["math|125",97,105],"math|n|2012":["math|125",106,117],"math|n|2010":["math|125",118,125],"pc|n|2025":["pc|103",1,2],"pc|n|2024":["pc|103",3,6],"pc|n|2023":["pc|103",7,10],"pc|n|2022":["pc|103",11,16],"pc|n|2021":["pc|103",17,23],"pc|n|2019":["pc|103",29,37],"pc|n|2017":["pc|103",38,41],"pc|n|2016":["pc|103",42,46],"pc|n|2014":["pc|103",47,53],"pc|n|2013":["pc|103",54,59],"pc|n|2012":["pc|103",60,69],"pc|n|2010":["pc|103",70,75],"pc|n|2009":["pc|103",76,80],"pc|n|2008":["pc|103",81,86],"pc|n|2007":["pc|103",87,92],"pc|n|2006":["pc|103",93,97],"pc|n|2005":["pc|103",98,103],"pc|c|2025":["pc|110",1,2],"pc|c|2024":["pc|110",3,8],"pc|c|2023":["pc|110",9,13],"pc|c|2022":["pc|110",14,25],"pc|c|2020":["pc|110",26,31],"pc|c|2018":["pc|110",32,37],"pc|c|2017":["pc|110",38,51],"pc|c|2015":["pc|110",52,57],"pc|c|2014":["pc|110",58,67],"pc|c|2012":["pc|110",68,78],"pc|c|2010":["pc|110",79,83],"pc|c|2009":["pc|110",84,88],"pc|c|2008":["pc|110",89,94],"pc|c|2007":["pc|110",95,99],"pc|c|2006":["pc|110",100,103],"pc|c|2005":["pc|110",104,110],"sn|n|2026":["sn|31",1,11],"sn|n|2024":["sn|31",12,20],"sn|n|2023":["sn|31",21,24],"sn|n|2022":["sn|31",25,27],"sn|n|2021":["sn|31",28,31]};
+  const segPages=key=>{const r=SEG[key];if(!r)return null;try{corrData=corrData||JSON.parse(g('corr-data').textContent);return corrData[r[0]].slice(r[1]-1,r[2])}catch(e){return null}};
+  /* سنة الامتحان: من اسمه، وإلا من آخر ترويسة فوق التحديد. وهل التحديد داخل QCM؟ */
+  async function examInfo(name,spot,chosen,say){
+    const sub=keyOf(name).split('|')[0],ys=[...new Set(name.match(/20[0-2]\d/g)||[])];
+    let year=ys.length===1?ys[0]:'',zone,row=0;
+    if(spot){
+      let L=[];try{L=await posLines(name,say,[spot.page-1,spot.page])}catch(e){}
+      for(const l of L){
+        if(l.page>spot.page||(l.page===spot.page&&l.y>spot.bottom-.004))break;
+        if(ys.length!==1){const y=l.x.match(/(?:bac|baccalaureat|باكالوريا|دور[هة]|session)\D{0,40}(20[0-2]\d)/);if(y&&y[1]!==year){year=y[1];zone=undefined}}
+        const ex=exOf(l.x);
+        if(ex)zone=sub==='math'?ex===1:false;
+        if(/(^|[^a-z])q\.? ?c\.? ?m([^a-z]|$)/.test(l.x))zone=true;
+        if(/qroc/.test(l.x))zone=false;
+      }
+    if(zone===undefined)zone=/q\.? ?c\.? ?m|reponse ?a.*reponse ?b/.test(norm(chosen));
+      /* رقم السطر المحدد في الجدول: الأقرب إلى وسط التحديد */
+      const found=[];
+      for(const l of L){
+        if(l.page!==spot.page||l.y<spot.top-.01||l.y>spot.bottom+.01)continue;
+        const m=l.x.match(/^\s*([1-9])(?:\s*[-.)]\s*|\s+)(?=\D)/);if(m)found.push([Math.abs(l.y-.005-spot.mid),+m[1]]);
+      }
+      found.sort((a,b)=>a[0]-b[0]);
+      if(found.length&&(found.length===1||spot.line||spot.bottom-spot.top<.16))row=found[0][1];
+    }
+    return {year,zone:!!zone,row};
+  }
+  const qNum=(typed,row,chosen)=>{
+    const t=(latinDigits(typed).match(/\d{1,2}/)||[])[0];if(t)return +t;
+    for(const x of [row,chosen]){const m=latinDigits(x||'').match(/^\s*(\d)(?:\s*[-.)]\s*|\s+)(?=\D)/);if(m)return +m[1]}
+    return 0;
+  };
   async function askLens(kind){
     if(working)return;
     const follow=lp.open,box=follow?lpq:lq;
@@ -3371,7 +3437,21 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
       const explain=kind==='explain'||/شرح|وضح|فسر|فهمت|فهمني|عاود|علاش|(^| )(لاش|ليش|علل)|لماذا|pourquoi|justifi|explique|explain|why/.test(norm(want));
       const solve=!explain&&(kind==='solve'||/(^| )(حل|احسب|صحح|تصحيح|resou|corrig|solve)/.test(norm(want)));
       const row=(await data).row||'';
-      const isQcm=/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
+      const isExam=!follow&&!!mine&&!bookOpen()&&keyOf(current).endsWith('|e');
+      let info={year:'',zone:false},tableKey='';
+      if(isExam){
+        info=await examInfo(current,(await data).spot,chosen,t=>{if(my===job)status(wait,t)});
+        if(my!==job)return;
+        tableKey=keyOf(current).split('|').slice(0,2).join('|')+'|'+info.year;
+        const table=QCM_ALL[tableKey];
+        if(info.zone&&table&&!explain){
+          const q=qNum(typed,'','')||info.row||qNum('',row,chosen),text=table[q-1]?table[q-1]:table.map((v,i)=>(i+1)+': '+v).join('\n');
+          done(text);talk.push({q:want,a:text});
+          history.push({role:'user',content:(want+' '+chosen).slice(0,2000)},{role:'assistant',content:text});
+          return;
+        }
+      }
+      const isQcm=info.zone||/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
       const numIn=t=>(latinDigits(t).match(/(?:^|[^\d.,\/=^])([1-9]|[1-3]\d|40)(?![\d.,\/=^])/)||[])[1];
       const qcm=isQcm?{num:(latinDigits(typed).match(/\d{1,2}/)||[])[0]||numIn(chosen)||numIn(row)}:null;
       /* جواب فوري من الجدول المحفوظ، دون بحث ولا انتظار */
@@ -3383,22 +3463,18 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
         history.push({role:'user',content:(want+' '+chosen).slice(0,2000)},{role:'assistant',content:text});
         return;
       }
-      if(solve&&!follow&&!qcm&&!bookOpen()&&pairName()){
+      if(solve&&!follow&&!qcm&&!bookOpen()&&pairName()&&await preOf(pairName())){
         const pair=pairName(),exam=current,spot=(await data).spot,body=wait.querySelector('.body');
         let ok=false;
         status(wait,'أبحث عن تصحيح ما حددته…');
         try{if(spot)ok=await showSelected(body,exam,pair,spot,t=>{if(my===job)status(wait,t)})}catch(e){}
         if(my!==job)return;
         if(ok){wait.classList.remove('wait');talk.push({q:want,a:'عرضت تصحيح الجزء المحدد فقط'});return}
-        /* لا نعرض الصفحة كاملة إلا إذا طلبها التلميذ */
-        done('لم أستطع عزل تصحيح الجزء المحدد وحده. حدد السؤال مع رقمه وحاول مرة أخرى.');
-        const all=document.createElement('button');all.type='button';all.className='src';all.textContent='اعرض صفحة التصحيح كاملة';
-        all.onclick=()=>{all.remove();showCorrection(wait,pair,chosen||typed).catch(()=>done('تعذّر فتح التصحيح.'))};
-        wait.after(all);
-        return;
       }
+      let seg=isExam?segPages(tableKey):null;
+      if(seg){const from=seg.findIndex(p=>/corrig|correction/i.test(p.t));if(from>0)seg=seg.slice(from)}
       status(wait,qcm?'أقرأ أول صفحة من التصحيح…':'أبحث في التصحيح…');
-      const corr=await correctionFor(chosen||typed).catch(()=>({own:[],other:'',exists:!!pairName()}));
+      const corr=seg?{own:[],other:'',exists:true,pair:'seg'}:await correctionFor(chosen||typed).catch(()=>({own:[],other:'',exists:!!pairName()}));
       if(my!==job)return;
       status(wait,'أفكر…');
       const build=(part,more)=>'أنت أستاذ باكالوريا. طلب التلميذ: '+want.slice(0,300)+
@@ -3423,7 +3499,11 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
       };
       /* نقرأ التصحيح ونسأل بعد كل مقطع، ونتوقف عند أول جواب */
       let d=null,tries=0;
-      if(explain){
+      if(seg){
+        const texts=seg.map(p=>p.t);
+        const part=qcm?texts.join(' ').slice(0,1600):ranked(texts,keysOf(chosen||typed),0).slice(0,2).map(c=>c.text.slice(0,1100)).join('\n');
+        d=await send(part,false);
+      }else if(explain){
         d=await explainAnswer(want,chosen||typed,qcm,corr,t=>{if(my===job)status(wait,t)});
       }else if(qcm&&corr.pair){
         const first=letter&&isChoice?'جدول الأجوبة: السؤال '+qcm.num+' = '+letter.toUpperCase():await firstPage(corr.pair).catch(()=>'');
@@ -3444,7 +3524,7 @@ body:has(#bk:not([hidden])) #ai-fab{display:none}
       if(my!==job)return;
       if(!d){status(wait,'أفكر…');d=await send(corr.other?corr.other:'',false)}
       if(my!==job)return;
-      done(d.text.trim());talk.push({q:want,a:d.text});
+      done(qcm&&!explain?((d.text.match(/(?<![A-Za-z])[A-D](?:\s*\+\s*[A-D])?(?![A-Za-z])/)||[d.text.trim()])[0]):d.text.trim());talk.push({q:want,a:d.text});
       history.push({role:'user',content:(want+' '+chosen).slice(0,2000)},{role:'assistant',content:d.text.slice(-2000)});
       /* نعرض أول الجواب لا آخره */
       lplog.scrollTop+=wait.getBoundingClientRect().top-lplog.getBoundingClientRect().top-60;
