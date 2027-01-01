@@ -2343,9 +2343,27 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
   const ink=g('lens-ink'),lq=g('lens-q'),out=g('lens-out'),pen=g('lens-pen'),lmic=g('lens-mic');
   let picture='',picked=null,pts2=[],sel2=null,drawing=false,ear=null,job=0,working=false;
   const bookOpen=()=>{const b=g('bk');return !!b&&!b.hidden};
-  const clearInk=()=>{pts2=[];sel2=null;lens.classList.remove('picked');ink.getContext('2d').clearRect(0,0,ink.width,ink.height)};
+  /* مربع التحديد: اسحب الزوايا لتغيير الحجم، أو من الوسط لتحريكه */
+  const selBox=document.createElement('div');selBox.id='lens-sel';selBox.hidden=true;
+  selBox.innerHTML=['nw','ne','sw','se'].map(h=>'<i data-h="'+h+'"></i>').join('');
+  ink.after(selBox);
+  const selCss=document.createElement('style');
+  selCss.textContent='#lens-sel{position:fixed;direction:ltr;box-sizing:border-box;border:3px solid #1a73e8;border-radius:10px;background:#4285f41f;pointer-events:auto;touch-action:none;cursor:move}#lens-sel i{position:absolute;width:36px;height:36px}#lens-sel i::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-sizing:border-box}#lens-sel [data-h=nw]{left:-19px;top:-19px}#lens-sel [data-h=ne]{right:-19px;top:-19px}#lens-sel [data-h=sw]{left:-19px;bottom:-19px}#lens-sel [data-h=se]{right:-19px;bottom:-19px}';
+  document.head.append(selCss);
+  const placeBox=()=>Object.assign(selBox.style,{left:sel2.x0+'px',top:sel2.y0+'px',width:sel2.x1-sel2.x0+'px',height:sel2.y1-sel2.y0+'px'});
+  let grab=null;
+  selBox.onpointerdown=e=>{e.preventDefault();e.stopPropagation();selBox.setPointerCapture(e.pointerId);grab={h:e.target.dataset.h||'',x:e.clientX,y:e.clientY,a:{...sel2}}};
+  selBox.onpointermove=e=>{
+    if(!grab)return;const {h,a}=grab,dx=e.clientX-grab.x,dy=e.clientY-grab.y,b={...a};
+    if(!h){b.x0+=dx;b.x1+=dx;b.y0+=dy;b.y1+=dy}
+    else{if(h[1]==='w')b.x0=Math.min(a.x0+dx,a.x1-30);else b.x1=Math.max(a.x1+dx,a.x0+30);
+      if(h[0]==='n')b.y0=Math.min(a.y0+dy,a.y1-20);else b.y1=Math.max(a.y1+dy,a.y0+20)}
+    sel2=b;placeBox();
+  };
+  selBox.onpointerup=selBox.onpointercancel=()=>{if(grab){grab=null;choosePick(sel2)}};
+  const clearInk=()=>{selBox.hidden=true;pts2=[];sel2=null;lens.classList.remove('picked');ink.getContext('2d').clearRect(0,0,ink.width,ink.height)};
   const setPen=on=>{lens.classList.toggle('pen',on);pen.setAttribute('aria-pressed',on);if(!on)clearInk()};
-  const sizeInk=()=>{const r=devicePixelRatio||1;ink.width=innerWidth*r;ink.height=innerHeight*r;ink.getContext('2d').setTransform(r,0,0,r,0,0);pts2=[];sel2=null};
+  const sizeInk=()=>{selBox.hidden=true;const r=devicePixelRatio||1;ink.width=innerWidth*r;ink.height=innerHeight*r;ink.getContext('2d').setTransform(r,0,0,r,0,0);pts2=[];sel2=null};
   const openLens=()=>{tick();picked=null;g('lens-chips').hidden=true;lq.placeholder='حدد السؤال أولا، أو اكتب سؤالك';lens.hidden=false;out.hidden=true;lq.value='';sizeInk();setPen(true);g('ai-fab').style.visibility='hidden';
     const w=g('lens-wave');w.style.animation='none';void w.offsetWidth;w.style.animation='';
     if(navigator.vibrate)navigator.vibrate(20)};
@@ -2394,10 +2412,7 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
     /* خط مستقيم تحت السؤال أو فوقه: نأخذ ما حوله */
     if(y1-y0<36){y0-=44;y1+=16}
     sel2={x0:x0-8,x1:x1+8,y0,y1};
-    const c=ink.getContext('2d'),X=sel2.x0,W=sel2.x1-X,H=y1-y0,k=Math.min(18,W/3,H/3);
-    c.shadowBlur=0;c.fillStyle='#4285f41f';c.beginPath();if(c.roundRect)c.roundRect(X,y0,W,H,12);else c.rect(X,y0,W,H);c.fill();
-    c.strokeStyle='#1a73e8';c.lineWidth=3.5;
-    for(const [px,py,dx,dy] of [[X,y0,1,1],[X+W,y0,-1,1],[X,y1,1,-1],[X+W,y1,-1,-1]]){c.beginPath();c.moveTo(px,py+dy*k);c.quadraticCurveTo(px,py,px+dx*k,py);c.stroke()}
+    ink.getContext('2d').clearRect(0,0,ink.width,ink.height);placeBox();selBox.hidden=false;
     lens.classList.add('picked');if(navigator.vibrate)navigator.vibrate(15);
     choosePick(sel2);
     out.hidden=false;out.textContent='تم التحديد ✓ اضغط «حل» أو «اشرح»، أو اكتب سؤالك.';
@@ -2406,7 +2421,7 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
   async function readArea(area){
     const book=bookOpen();
     const els=book?[...g('bk-pages').children].filter(el=>el.querySelector('canvas,img')):[g('page')];
-    let chosen='',whole='',pdf=null,own=false;
+    let chosen='',whole='',row='',pdf=null,own=false;
     try{
       for(const el of els){
         const r=el.getBoundingClientRect(),a=area||{x0:0,x1:innerWidth,y0:0,y1:innerHeight};
@@ -2421,7 +2436,7 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
           whole+=items.map(x=>x.str+(x.hasEOL?' ':'')).join('')+' ';
           for(const it of items){
             const m=pdfjsLib.Util.transform(v.transform,it.transform),h=Math.hypot(m[2],m[3])*k,x=r.left+m[4]*k,y=r.top+m[5]*k;
-            if(x<R&&x+it.width*k>L&&y-h/2<B&&y-h/2>T)part+=it.str+' ';
+            if(y-h/2<B&&y-h/2>T){row+=it.str+' ';if(x<R&&x+it.width*k>L)part+=it.str+' '}
           }
         }catch(e){}
 /* نص ناقص أو مشوه: نعيد رسم الجزء المحدد بدقة عالية ونقرؤه */
@@ -2445,29 +2460,11 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       }
     }finally{if(own&&pdf)pdf.loadingTask.destroy()}
     const tidy=t=>t.normalize('NFKC').replace(/\s+/g,' ').trim();
-    return {chosen:area?tidy(chosen):'',whole:tidy(whole)};
+    return {chosen:area?tidy(chosen):'',whole:tidy(whole),row:area?tidy(row):''};
   }
   /* أقرب مقطع من التصحيح إلى السؤال */
   const scans=new Map();
   /* كل صفحات التصحيح: الصفحة المصورة تُقرأ كصورة */
-  async function pagesOf(name,say){
-    if(scans.has(name))return scans.get(name);
-    const pages=[...(await index(name)).pages];
-    if(pages.some(t=>t.trim().length<150)){
-      const d=await textDoc(name);let w=null;
-      try{
-        for(let i=0;i<Math.min(d.numPages,25);i++){
-          if((pages[i]||'').trim().length>=150)continue;
-          if(say)say('أقلّب التصحيح: أقرأ الصفحة '+(i+1)+' من '+d.numPages+'…');
-          const p=await d.getPage(i+1),v=p.getViewport({scale:2.5}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
-          await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
-          w=w||await (await ocrLib()).createWorker(['ara','fra']);
-          pages[i]=(await w.recognize(c)).data.text;
-        }
-      }finally{if(w)w.terminate();d.loadingTask.destroy()}
-    }
-    scans.set(name,pages);return pages;
-  }
   /* مقاطع كل الصفحات مرتبة: الأقرب إلى السؤال أولا */
   function ranked(pages,keys,where){
     const parts=[];
@@ -2487,14 +2484,29 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
     }
     return {all,text,score};
   }
-  async function correctionFor(query,say){
+  async function* candidates(name,keys,where,say){
+    const pages=scans.get(name)||[...(await index(name)).pages];scans.set(name,pages);
+    const ready=t=>(t||'').trim().length>=150;
+    yield* ranked(pages.map(t=>ready(t)?t:''),keys,where);
+    if(pages.length&&pages.every(ready))return;
+    const d=await textDoc(name);let w=null;
+    try{
+      const order=[...Array(Math.min(d.numPages,25)).keys()].filter(i=>!ready(pages[i])).sort((a,b)=>Math.abs(a/d.numPages-where)-Math.abs(b/d.numPages-where));
+      for(const i of order){
+        say('أقرأ صفحة '+(i+1)+' من التصحيح…');
+        const p=await d.getPage(i+1),v=p.getViewport({scale:2.5}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        w=w||await (await ocrLib()).createWorker(['ara','fra']);
+        pages[i]=(await w.recognize(c)).data.text;
+        yield* ranked(pages.map((t,j)=>j===i?t:''),keys,where);
+      }
+    }finally{if(w)w.terminate();d.loadingTask.destroy()}
+  }
+  async function correctionFor(query){
     const none={own:[],other:'',exists:false};
     if(bookOpen()||keyOf(current).endsWith('|r'))return none;
     const keys=keysOf(query),pair=pairName(),where=n/doc.numPages;
-    if(pair){
-      const own=ranked(await pagesOf(pair,say),keys,where).slice(0,6);
-      return {own,other:'',exists:true};
-    }
+    if(pair)return {own:[],other:'',exists:true,pair,keys,where};
     const subject=keyOf(current).split('|')[0];
     let other='',top=1;const until=Date.now()+15000;
     for(const name of Object.keys(builtin)){
@@ -2617,32 +2629,48 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       }
       const solve=kind==='solve'||/(^| )(حل|احسب|صحح|resou|corrig|solve)/.test(norm(want));
       const explain=!solve&&(kind==='explain'||/شرح|وضح|فسر|فهمت|عاود|explique|explain/.test(norm(want)));
+      const row=(await data).row||'';
+      const isQcm=/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
+      const numIn=t=>(latinDigits(t).match(/(?:^|[^\d.,\/=^])([1-9]|[1-3]\d|40)(?![\d.,\/=^])/)||[])[1];
+      const qcm=isQcm?{num:(latinDigits(typed).match(/\d{1,2}/)||[])[0]||numIn(chosen)||numIn(row)}:null;
       status(wait,'أبحث في التصحيح…');
-      const corr=await correctionFor(chosen||typed,t=>{if(my===job)status(wait,t)}).catch(()=>({own:[],other:'',exists:!!pairName()}));
+      const corr=await correctionFor(chosen||typed).catch(()=>({own:[],other:'',exists:!!pairName()}));
       if(my!==job)return;
       status(wait,'أفكر…');
       const build=(part,more)=>'أنت أستاذ باكالوريا. طلب التلميذ: '+want.slice(0,300)+
         (chosen?'\nالسؤال الذي حدده:\n'+chosen.slice(0,700):'')+
         (talk.length?'\nآخر ما دار بينكما:\n'+talk.slice(-2).map(t=>'التلميذ: '+t.q.slice(0,150)+'\nأنت: '+t.a.slice(0,600)).join('\n'):'')+
-        (part?(more?'\nإن لم يكن جواب هذا السؤال في المقطع التالي فاكتب كلمة NEXT فقط.':'')+'\nمقطع من التصحيح الرسمي لهذا الامتحان:\n'+part+'\nحلّل المقطع: إن كان فيه جواب هذا السؤال فابدأ بسطر «من التصحيح» واعتمد نتيجته وطريقته، وإلا فابدأ بسطر «لم أجده في التصحيح، هذا حلي» وحل بطريقة التصحيح نفسها.'
+        (part?(more?'\nمهم: إن لم يكن جواب هذا السؤال في المقطع التالي فاكتب كلمة NEXT فقط ولا تحل.':'')+'\nمقطع من التصحيح الرسمي لهذا الامتحان:\n'+part+'\nحلّل المقطع: إن كان فيه جواب هذا السؤال فابدأ بسطر «من التصحيح» واعتمد نتيجته وطريقته، وإلا فابدأ بسطر «لم أجده في التصحيح، هذا حلي» وحل بطريقة التصحيح نفسها.'
           :corr.other?'\nلا يوجد تصحيح لهذا الامتحان. مقطع من تصحيح امتحان مشابه:\n'+corr.other.slice(0,1400)+'\nحل بنفسك بنفس طريقته دون نقل أرقامه، وقل في أول سطر إن الحل منك.'
-          :corr.exists?'\nللامتحان تصحيح لكن تعذرت قراءته هنا: حل بنفسك، واطلب من التلميذ فتحه بزر التصحيح للمقارنة.'
+          :corr.exists?'\nلم يُعثر على هذا السؤال في تصحيح الامتحان: ابدأ بسطر «لم أجده في التصحيح، هذا حلي» وحل بنفسك.'
           :'\nحل بنفسك بطريقة الباكالوريا.')+
         (explain?'\nاشرح ببساطة: المطلوب، ثم الفكرة، ثم الخطوات، ولا تعط الحل النهائي ما لم يطلبه.':solve?'\nأعط الخطوات ثم الجواب النهائي.':'\nأجب عن كلام التلميذ مباشرة وباختصار.')+
         '\nالنص مقروء آليا وقد يحوي أخطاء: افهم الرموز من سياق الصفحة ولا تخترع معطيات، واسأل فقط إن كان معطى أساسي مفقودا. دون Markdown أو LaTeX.\nنص الصفحة للسياق:\n';
-      /* نقلّب مقاطع التصحيح واحدا واحدا حتى نجد الجواب */
-      const list=corr.own.length?corr.own:[null];
-      let d;
-      for(let i=0;i<list.length;i++){
-        const ask=build(list[i]?list[i].text:'',i<list.length-1);
-        status(wait,list[i]?'أبحث في الصفحة '+list[i].page+' من التصحيح…':'أفكر…');
-        const room=3850-ask.length-HASS.length;
+      const qcmAsk=(part,more)=>'أنت أستاذ باكالوريا. هذا سؤال QCM'+(qcm.num?' رقمه '+qcm.num:'')+':\n'+(chosen||typed).slice(0,600)+
+        (part?'\nمقطع من التصحيح الرسمي:\n'+part+'\nابحث عن رقم السؤال'+(qcm.num?' '+qcm.num:'')+' في جدول الأجوبة وخذ الحرف المقابل له.'+(more?' إن لم يكن في المقطع فاكتب NEXT فقط.':' إن لم تجده فحل بنفسك وأضف «(حلي)» بعد الحرف.'):'\nحل بنفسك وأضف «(حلي)» بعد الحرف.')+
+        (explain?'\nاكتب الحرف في أول سطر، ثم شرحا في سطرين على الأكثر.':'\nأجب بالحرف فقط: A أو B أو C. دون أي شرح.')+'\nنص الصفحة للسياق:\n';
+      const send=async(part,more)=>{
+        const ask=(qcm?qcmAsk:build)(corr.pair?part:'',more),room=3850-ask.length-HASS.length;
         const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:(ask+whole.slice(0,Math.max(0,room))).slice(0,3900-HASS.length)+HASS}]}),signal:AbortSignal.timeout(30000)});
-        d=await r.json().catch(()=>({}));
-        if(!r.ok||!d.text)throw r.status;
-        if(my!==job)return;
-        if(!/^\W*NEXT\b/.test(d.text))break;
+        const x=await r.json().catch(()=>({}));
+        if(!r.ok||!x.text)throw r.status;
+        return x;
+      };
+      /* نقرأ التصحيح ونسأل بعد كل مقطع، ونتوقف عند أول جواب */
+      let d=null,tries=0;
+      if(corr.pair){
+        try{
+          for await(const c of candidates(corr.pair,corr.keys,corr.where,t=>{if(my===job)status(wait,t)})){
+            if(my!==job)return;
+            status(wait,'أبحث في الصفحة '+c.page+' من التصحيح…');
+            const x=await send(c.text,true);
+            if(!/\bNEXT\b/.test(x.text)){d=x;break}
+            if(++tries>=12)break;
+          }
+        }catch(e){if(!tries)throw e}
       }
+      if(my!==job)return;
+      if(!d){status(wait,'أفكر…');d=await send(corr.other?corr.other:'',false)}
       if(my!==job)return;
       done(d.text.trim());talk.push({q:want,a:d.text});
       history.push({role:'user',content:(want+' '+chosen).slice(0,2000)},{role:'assistant',content:d.text.slice(-2000)});
@@ -2893,197 +2921,6 @@ html body #library button:not(#a#b#c#d#e#f){transition:transform .1s!important}
 #ai-box#ai-box #ai-attach #ai-img{color:#0f766e!important;background:linear-gradient(145deg,#ccfbf1,#f0fdfa)!important;border:1px solid #14b8a666!important}
 #ai-box#ai-box #ai-attach #ai-pdf{color:#be123c!important;background:linear-gradient(145deg,#ffe4e6,#fff1f2)!important;border:1px solid #f43f5e66!important}
 </style>
-<!-- الآلة الحاسبة العلمية -->
-<style>
-#calc-fab{position:fixed;left:10px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:12;width:52px;height:52px;border-radius:50%;border:0;background:#0f766e;color:#fff;font-size:1.5rem;box-shadow:0 3px 10px #0006}
-#calc{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;gap:5px;background:#1b1d21;color:#fff;direction:ltr;font-family:ui-monospace,monospace;padding:calc(4px + env(safe-area-inset-top,0px)) 5px calc(5px + env(safe-area-inset-bottom,0px))}
-#calc[hidden],#calc-fab[hidden]{display:none}
-#calc *{box-sizing:border-box}
-#calc>*{width:100%;max-width:520px;margin-inline:auto}
-#calc button{margin:0;padding:0;width:100%;min-width:0;min-height:0;border:0;border-radius:11px;background:#4e4d53;color:#fff;font:500 1rem ui-monospace,monospace;box-shadow:0 3px 0 #000a;touch-action:manipulation;user-select:none}
-#calc button:active{transform:translateY(2px);box-shadow:none}
-#calc-top{display:flex;justify-content:space-between;align-items:center;font-size:.75rem;font-weight:700}
-#calc #calc-x{width:auto;padding:4px 12px}
-#calc-lcd{flex:1;min-height:80px;overflow:auto;display:flex;flex-direction:column;background:#d4e5e3;color:#111;border-radius:14px;padding:6px 10px;text-align:left}
-#calc-hist{font-size:.75rem;opacity:.6;margin-bottom:auto}#calc-hist div{cursor:pointer}
-#calc-in{font-size:1.3rem;overflow-wrap:anywhere;min-height:1.4em}#calc-in i{border-left:2px solid #e5484d;margin:0 -1px}
-#calc-out{text-align:right;font-size:1.7rem;min-height:1.3em;overflow-wrap:anywhere}#calc-out.pre{opacity:.4}
-#calc-bar{display:flex;gap:10px;align-items:center}#calc #calc-bar button{width:auto;min-width:34px;height:32px;padding:0 6px;background:none;border:1px solid #999;box-shadow:none}
-#calc-fn,#calc-num{display:grid;gap:3px 5px;min-height:0}
-#calc-fn{flex:1.9;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(5,minmax(0,1fr))}
-#calc-num{flex:2;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
-#calc .k{display:flex;flex-direction:column;min-height:0}
-#calc .k small{display:flex;justify-content:center;gap:5px;height:13px;font:700 .62rem/13px ui-monospace,monospace;white-space:nowrap}
-#calc small b{color:#ffd11a}#calc small em{color:#a78bfa;font-style:normal}
-#calc .k button{flex:1}
-#calc-num button{font-size:1.6rem;background:#27292f}
-#calc button.del{background:#ea9251;color:#000}#calc button.sh{background:#fbc02d;color:#000}#calc button.al{background:#7261ab}#calc button.on{outline:3px solid #fff}
-@media (orientation:landscape) and (max-height:600px){#calc{display:grid;grid-template-columns:1fr 1.2fr 1fr;grid-template-rows:auto minmax(0,1fr)}#calc>*{max-width:none}#calc-top{grid-column:1/-1}}
-/* تصميم أزرار الحاسبة */
-#calc{background:linear-gradient(170deg,#23272f,#121418)}
-#calc button{border-radius:12px;background:linear-gradient(#474d59,#353a44);box-shadow:inset 0 1px 0 #ffffff26,0 3px 0 #08090b,0 5px 8px #0005;transition:transform .06s,filter .06s}
-#calc button:active{transform:translateY(3px);filter:brightness(1.25);box-shadow:inset 0 1px 0 #ffffff26,0 0 0 #08090b}
-#calc button:focus-visible{outline:2px solid #5eead4;outline-offset:1px}
-#calc-fn,#calc-num{gap:6px}
-#calc-fn .k:is(:nth-child(3),:nth-child(4),:nth-child(9),:nth-child(10)) button{background:linear-gradient(#69717f,#525966);border-radius:99px}
-#calc #calc-num button{font-size:1.55rem;font-weight:700;border-radius:15px;background:linear-gradient(#f7f8fa,#d9dde4);color:#16181d;box-shadow:inset 0 1px 0 #fff,0 3px 0 #868d99,0 5px 8px #0005}
-#calc #calc-num .k:is(:nth-child(9),:nth-child(10),:nth-child(14),:nth-child(15)) button{background:linear-gradient(#2dd4bf,#14a895);color:#042f2a;box-shadow:inset 0 1px 0 #ffffff80,0 3px 0 #0b6358}
-#calc #calc-num .k:nth-child(20) button{background:linear-gradient(#60a5fa,#2563eb);color:#fff;box-shadow:inset 0 1px 0 #ffffff66,0 3px 0 #163d96}
-#calc #calc-num button.del{background:linear-gradient(#ffa463,#ee7328);color:#2b1000;box-shadow:inset 0 1px 0 #ffffff80,0 3px 0 #9a4310}
-#calc button.sh{background:linear-gradient(#ffd54a,#f5b301);color:#241a00}
-#calc button.al{background:linear-gradient(#9d85e8,#7559c9)}
-#calc button.on{outline:3px solid #fff;filter:brightness(1.15)}
-#calc #calc-bar button{height:34px;border:0;border-radius:99px;background:#ffffff14;box-shadow:none;padding:0 10px}
-@media(prefers-reduced-motion:reduce){#calc button{transition:none}}
-</style>
-<button type="button" id="calc-fab" aria-label="الآلة الحاسبة" hidden>🧮</button>
-<div id="calc" role="dialog" aria-modal="true" aria-label="الآلة الحاسبة" hidden>
-<div id="calc-top"><button type="button" id="calc-x">→ رجوع</button><span id="calc-mode"></span></div>
-<div id="calc-lcd"><div id="calc-hist"></div><div id="calc-in"></div><div id="calc-out">0</div></div>
-<div id="calc-bar"></div><div id="calc-fn"></div><div id="calc-num"></div>
-</div>
-<script>
-(()=>{
-/* CORE */
-const fact=n=>{if(n<0||n%1||n>170)throw 0;let r=1;while(n>1)r*=n--;return r};
-const gcd=(a,b)=>{if(a%1||b%1)throw 0;a=Math.abs(a);b=Math.abs(b);while(b)[a,b]=[b,a%b];return a};
-/* يحول العبارة إلى دالة في x */
-const vars={};
-const compile=(str,deg,ans,mem)=>{
-  const t=str.match(/\d*\.?\d+(?:E-?\d+)?|\d+\.|Ans|nCr|nPr|Ran|GCD|LCM|RanInt|Ceil|Floor|mod|Lim|a?cot|logb|root|abs|d\/dx|a?(?:sin|cos|tan)h?|log|ln|./g)||[];
-  let i=0,rad=false;
-  const k=r=>r||!deg?1:Math.PI/180,z=v=>Math.abs(v)<1e-12?0:v;
-  const args=n=>{if(t[i++]!=='(')throw 0;const a=[expr()];while(t[i]===','){i++;a.push(expr())}if(t[i]===')')i++;if(a.length!==n)throw 0;return a};
-  const primary=()=>{
-    const s=t[i++];
-    if(s===undefined)throw 0;
-    if(/^[\d.]/.test(s)){const v=Number(s);return()=>v}
-    const c={'π':Math.PI,e:Math.E,Ans:ans,M:mem}[s];if(c!==undefined)return()=>c;
-    if(/^[A-FY]$/.test(s)){const v=vars[s]||0;return()=>v}
-    if(s==='x')return x=>{if(x===undefined)throw 0;return x};
-    if(s==='Ran'){const v=Math.round(Math.random()*1000)/1000;return()=>v}
-    if(s==='('){const v=expr();if(t[i]===')')i++;return v}
-    if(s==='Lim'){const old=rad;rad=true;const [f,a]=args(2);rad=old;return x=>{const p=a(x),l=f(p-1e-7),r=f(p+1e-7);if(!(Math.abs(l-r)<1e-3))throw 0;return Number(((l+r)/2).toPrecision(6))}}
-    if(s==='∫'||s==='Σ'||s==='Π'){
-      const old=rad;if(s==='∫')rad=true;const [f,a,b]=args(3);rad=old;
-      if(s!=='∫')return x=>{const p=a(x),q=b(x),m=s==='Π';if(p%1||q%1||q-p>100000)throw 0;let r=m?1:0;for(let n=p;n<=q;n++)r=m?r*f(n):r+f(n);return r};
-      return x=>{const p=a(x),q=b(x),n=1000,h=(q-p)/n;let r=f(p)+f(q);for(let j=1;j<n;j++)r+=f(p+j*h)*(j%2?4:2);return z(r*h/3)};
-    }
-    if(s==='d/dx'){const old=rad;rad=true;const [f,a]=args(2);rad=old;return x=>{const p=a(x),h=1e-5*Math.max(1,Math.abs(p));return Number(((f(p+h)-f(p-h))/(2*h)).toPrecision(8))}}
-    const two={logb:(b,v)=>Math.log(v)/Math.log(b),root:(n,v)=>v<0&&Math.abs(n%2)===1?-Math.pow(-v,1/n):Math.pow(v,1/n),GCD:gcd,RanInt:(a,b)=>Math.floor(a+Math.random()*(b-a+1)),LCM:(a,b)=>Math.abs(a*b)/gcd(a,b)}[s];
-    if(two){const [a,b]=args(2);return x=>two(a(x),b(x))}
-    const r=rad;
-    if(s==='cot'||s==='acot'){const a=t[i]==='('?primary():unary();return s==='cot'?x=>{const v=a(x)*k(r);return z(Math.cos(v)/Math.sin(v))}:x=>(Math.PI/2-Math.atan(a(x)))/k(r)}
-    const m=s.match(/^(a?)(sin|cos|tan)(h?)$/);
-    const f=m?(m[3]?Math[s]:m[1]?v=>Math[s](v)/k(r):v=>{if(s==='tan'&&!z(Math.cos(v*k(r))))throw 0;return z(Math[s](v*k(r)))}):{log:Math.log10,ln:Math.log,'√':Math.sqrt,'∛':Math.cbrt,abs:Math.abs,Ceil:Math.ceil,Floor:Math.floor}[s];
-    if(!f)throw 0;
-    const a=t[i]==='('?primary():unary();return x=>f(a(x));
-  };
-  const postfix=()=>{let v=primary();for(;;){const a=v,s=t[i];if(s==='!')v=x=>fact(a(x));else if(s==='%')v=x=>a(x)/100;else if(s==='²')v=x=>a(x)**2;else return v;i++}};
-  const power=()=>{const a=postfix();if(t[i]!=='^')return a;i++;const b=unary();return x=>a(x)**b(x)};
-  const frac=()=>{let v=power();while(t[i]==='/'){i++;const a=v,b=power();v=x=>a(x)/b(x)}return v};
-  const unary=()=>{if(t[i]==='-'){i++;const a=unary();return x=>-a(x)}if(t[i]==='+'){i++;return unary()}return frac()};
-  const term=()=>{let v=unary();for(;;){const a=v,s=t[i];
-    if(s==='×'){i++;const b=unary();v=x=>a(x)*b(x)}
-    else if(s==='÷'){i++;const b=unary();v=x=>a(x)/b(x)}
-    else if(s==='mod'){i++;const b=unary();v=x=>a(x)%b(x)}
-    else if(s==='nCr'||s==='nPr'){i++;const b=unary();v=x=>{const n=a(x),r=b(x);if(r<0||r%1||r>n)throw 0;return Math.round(fact(n)/fact(n-r)/(s==='nCr'?fact(r):1))}}
-    else if(s!==undefined&&!/^[+\-),]$/.test(s)){const b=unary();v=x=>a(x)*b(x)}
-    else return v}};
-  const expr=()=>{let v=term();while(t[i]==='+'||t[i]==='-'){const a=v,o=t[i++],b=term();v=o==='+'?x=>a(x)+b(x):x=>a(x)-b(x)}return v};
-  const f=expr();if(i<t.length)throw 0;return f;
-};
-const calcEval=(s,deg,ans,mem,x)=>{const v=compile(s,deg,ans,mem)(x);if(!isFinite(v))throw 0;return v};
-/* حل f(x)=0 بطريقة نيوتن من عدة نقاط */
-const solve=f=>{const roots=[];for(const start of [0,.5,1,-1,2,-2,3,-3,5,-5,10,-10,50,-50,100,-100]){let x=start;for(let n=0;n<60;n++){const y=f(x),d=(f(x+1e-6)-f(x-1e-6))/2e-6;if(!isFinite(y)||!d)break;const next=x-y/d;if(Math.abs(next-x)<1e-11){x=next;break}x=next}if(Math.abs(f(x))<1e-7){const v=Math.abs(x)<1e-8?0:Number(x.toPrecision(9));if(!roots.some(r=>Math.abs(r-v)<1e-5))roots.push(v)}}return roots.sort((a,b)=>a-b).slice(0,6)};
-const fraction=v=>{let a=Math.abs(v),h=1,h0=0,q=0,q0=1,x=a;for(let n=0;n<20;n++){const f=Math.floor(x);[h,h0]=[f*h+h0,h];[q,q0]=[f*q+q0,q];if(q>10000)return null;if(Math.abs(h/q-a)<1e-10)return q>1?(v<0?'-':'')+h+'/'+q:null;x=1/(x-f)}return null};
-/* UI */
-const g=id=>document.getElementById(id),box=g('calc'),fab=g('calc-fab'),out=g('calc-out'),line=g('calc-in');
-let parts=[],pos=0,ans=0,mem=0,deg=true,shift=false,alpha=false,sto=false,prevAns=0,hyp=false,done=false,dec=false,asking=null,hist=[];
-const fmt=v=>String(Number(v.toPrecision(10))).replace('e','×10^');
-const result=(s,pre)=>{out.textContent=s;out.classList.toggle('pre',!!pre)};
-const show=()=>{const cur=document.createElement('i');line.replaceChildren(asking?'x = ':'',parts.slice(0,pos).join(''),cur,parts.slice(pos).join(''));g('calc-mode').textContent=['NORM MATH FRAC',deg?'DEG':'RAD',sto?'STO':'',hyp?'HYP':'',mem?'M='+fmt(mem):''].filter(Boolean).join(' · ');cur.scrollIntoView({block:'nearest'})};
-const load=p=>{parts=p.slice();pos=parts.length;done=false};
-const preview=()=>{try{result(parts.length?fmt(calcEval(parts.join(''),deg,ans,mem)):'0',parts.length)}catch(e){result('',true)}};
-const run=()=>{
-  prevAns=ans;
-  try{
-    const s=parts.join('');
-    if(asking){const x=calcEval(s,deg,ans,mem),p=asking;ans=calcEval(p.join(''),deg,ans,mem,x);asking=null;load(p)}
-    else ans=calcEval(s,deg,ans,mem);
-  }catch(e){result('خطأ في العملية');return false}
-  result((!/\./.test(parts.join(''))&&parts.includes('/')&&fraction(ans))||fmt(ans));done=true;dec=false;
-  hist=[...hist,[parts.slice(),out.textContent]].slice(-20);
-  g('calc-hist').replaceChildren(...hist.map(([p,v])=>{const d=document.createElement('div');d.textContent=p.join('')+' = '+v;d.onclick=()=>{load(p);preview();show()};return d}));
-  return true;
-};
-const say=s=>result(s,true);
-const toggle=()=>{deg=!deg;done=false;preview()};
-const factors=n=>{if(n%1||n<2||n>1e12){say('FACT: عدد طبيعي أكبر من 1');return}const f=[];for(let d=2;d*d<=n;d++)while(n%d===0){f.push(d);n/=d}if(n>1)f.push(n);result(f.join('×'))};
-const actions={
-  SHIFT:()=>{shift=!shift;alpha=false},ALPHA:()=>{alpha=!alpha;shift=false},hyp:()=>hyp=!hyp,MODE:toggle,
-  AC:()=>{parts=[];pos=0;done=false;asking=null;sto=false;result('0')},
-  ALL:()=>{actions.AC();hist=[];ans=mem=0;for(const k in vars)delete vars[k];g('calc-hist').replaceChildren()},
-  DEL:()=>{if(pos)parts.splice(--pos,1);done=false;preview()},
-  '◀':()=>{done=false;pos=Math.max(0,pos-1)},'▶':()=>{done=false;pos=Math.min(parts.length,pos+1)},
-  '▲':()=>g('calc-lcd').scrollBy(0,-60),'▼':()=>g('calc-lcd').scrollBy(0,60),
-  '=':()=>{if(parts.length)run()},
-  'S⇔D':()=>{if(done){dec=!dec;result(dec?fmt(ans):fraction(ans)||fmt(ans))}},
-  'x y/z':()=>{const f=fraction(ans);if(f){const [n,d]=f.split('/').map(Number);result(Math.trunc(n/d)+' '+Math.abs(n%d)+'/'+d)}},
-  'M+':()=>{if(run())mem+=ans},'M−':()=>{if(run())mem-=ans},
-  STO:()=>{if(!parts.length||run()){sto=true;say('اختر: ALPHA ثم a..f أو x أو y')}},
-  CLRv:()=>{for(const k in vars)delete vars[k];mem=0;say('مسحت المتغيرات')},
-  ENG:()=>{if(ans){const e=3*Math.floor(Math.log10(Math.abs(ans))/3);result(fmt(ans/10**e)+'×10^'+e)}},
-  DMS:()=>{const a=Math.abs(ans),d=Math.floor(a),m=Math.floor((a-d)*60);result((ans<0?'-':'')+d+'° '+m+"' "+fmt((a-d-m/60)*3600)+'"')},
-  FACT:()=>{if(!parts.length||run())factors(ans)},
-  CALC:()=>{if(parts.includes('x')){asking=parts.slice();load([]);say('أدخل قيمة x ثم =')}else say('اكتب عبارة فيها x')},
-  SOLVE:()=>{try{const r=solve(compile(parts.join(''),deg,ans,mem));result(r.length?'x = '+r.map(fmt).join(' ، '):'لم أجد حلا');if(r.length)ans=r[0]}catch(e){say('اكتب f(x) ليحل f(x)=0')}},
-  HIST:()=>g('calc-lcd').scrollTop=0,
-  COPY:()=>{try{navigator.clipboard.writeText(out.textContent)}catch(e){}},
-  PASTE:()=>{try{navigator.clipboard.readText().then(s=>{if(/^-?\d+(\.\d+)?$/.test(s.trim())){parts.splice(pos++,0,s.trim());preview();show()}})}catch(e){}},
-  HELP:()=>say('∫(f,a,b) · d/dx(f,a) · Σ(f,a,b) · logb(أساس,x) · Lim(f,a)'),
-  NO:()=>say('هذه الوظيفة غير متوفرة بعد')
-};
-const press=v=>{
-  if(sto&&/^([A-FY]|x)$/.test(v)){vars[v==='x'?'X':v]=ans;sto=false;say(v+' = '+fmt(ans))}
-  else if(actions[v])actions[v]();
-  else{
-    if(hyp&&/^a?(sin|cos|tan)\($/.test(v))v=v.replace('(','h(');
-    if(v==='PREV')v=String(prevAns);
-    if(done){load(/^([+\-×÷\/^!%²,]|\^\(-1\)|\^3|nCr|nPr|mod)$/.test(v)?['Ans']:[])}
-    parts.splice(pos++,0,v);hyp=false;preview();
-  }
-  if(v!=='SHIFT'&&v!=='ALPHA')shift=alpha=false;
-  box.querySelector('.sh').classList.toggle('on',shift);box.querySelector('.al').classList.toggle('on',alpha);
-  show();
-};
-/* كل زر: اسمه|ما يفعله | وظيفة SHIFT | وظيفة ALPHA | الصنف */
-const read=s=>{if(!s)return['',''];const [l,v]=s.split('~');return[l,v===undefined?l:v]};
-const key=(into,spec)=>{const [main,sh,al,cls]=spec,[a,v]=read(main),[b,w]=read(sh),[h,u]=read(al),d=document.createElement('div'),s=document.createElement('small'),el=document.createElement('button');
-  d.className='k';for(const [tag,txt] of [['b',b],['em',h]])if(txt){const x=document.createElement(tag);x.textContent=txt;s.append(x)}
-  el.type='button';el.textContent=a;el.className=cls||'';el.onclick=()=>press(shift&&b?w:alpha&&h?u:v);d.append(s,el);into.append(d)};
-[['SHIFT','','','sh'],['ALPHA','','','al'],['◀'],['▶'],['MODE'],['2nd~SHIFT'],
-['CALC','SOLVE=~SOLVE'],['∫dx~∫(','d/dx~d/dx('],['▲'],['▼'],['x⁻¹~^(-1)','x!~!'],['logₓy~logb(','Σ~Σ(','Π~Π('],
-['x/y~/','xʸ⁄z~x y/z','÷R~mod'],['√x~√(','∛x~∛(','mod'],['x²~²','x³~^3'],['xʸ~^','ˣ√y~root('],['Log~log(','10ˣ~10^('],['Ln~ln(','eˣ~e^(','t~NO'],
-['(−)~-','∠~NO','a~A'],['°\'"~DMS','FACT','b~B'],['hyp','|x|~abs(','c~C'],['Sin~sin(','Sin⁻¹~asin(','d~D'],['Cos~cos(','Cos⁻¹~acos(','e~E'],['Tan~tan(','Tan⁻¹~atan(','f~F'],
-['RCL~ALPHA','STO','CLRv'],['ENG','i~NO','Cot~cot('],['(','%','Cot⁻¹~acot('],[')',',','x'],['S⇌D~S⇔D','d/c~x y/z','y~Y'],['M+','M−','m~M']].forEach(k=>key(g('calc-fn'),k));
-[['7','CONST~NO'],['8','CONV~NO','SI~NO'],['9','Limit~Lim(','∞~NO'],['⌫~DEL','','','del'],['AC','CLR~AC','ALL','del'],
-['4','MATRIX~NO'],['5','VECTOR~NO'],['6','FUNC~HELP','HELP'],['×','nPr','GCD~GCD('],['÷','nCr','LCM~LCM('],
-['1','STAT~NO'],['2','CMPLX~NO'],['3','DISTR~NO'],['+','Pol~NO','Ceil~Ceil('],['−~-','Rec~NO','Floor~Floor('],
-['0','COPY','PASTE'],['.','Ran#~Ran','RanInt~RanInt('],['Exp~E','π','e'],['Ans','','PreAns~PREV'],['=','History~HIST']].forEach(k=>key(g('calc-num'),k));
-for(const [t,v] of [['☰','HIST'],['Σ','Σ('],['⚙','HELP'],['±','-'],['RAD','MODE'],['📷 SCAN','NO']]){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>press(v);g('calc-bar').append(b)}
-/* يظهر الزر فقط في امتحانات وتصحيحات الرياضيات والفيزياء والعلوم */
-const sync=()=>{let ok=false;if(isReading()&&current){const [s,,type]=keyOf(current).split('|');ok=['math','pc','sn'].includes(s)&&type!=='k'}fab.hidden=!ok;if(!ok)box.hidden=true};
-const watch=new MutationObserver(sync);
-watch.observe(g('reader'),{attributes:true,attributeFilter:['style']});
-watch.observe(g('num'),{childList:true,characterData:true,subtree:true});
-/* زر الرجوع في الهاتف يغلق الحاسبة فقط، دون مغادرة الامتحان */
-const hide=()=>{box.hidden=true};
-fab.onclick=()=>{box.hidden=false;history.pushState({...history.state,calc:1},'');show()};
-g('calc-x').onclick=()=>history.state&&history.state.calc?history.back():hide();
-addEventListener('popstate',e=>{if(!box.hidden){e.stopImmediatePropagation();hide()}},true);
-sync();
-})();
-</script>
+
 </body>
 </html>
