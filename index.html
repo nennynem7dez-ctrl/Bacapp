@@ -1501,7 +1501,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   const prepareLesson=async mine=>{
     const n=note('⏳ أستعد لأسئلتك عن: '+mine.t),status=document.createElement('span');
     log.append(n);down();
-    try{const r=await fromBooks(mine.t,status);mine.top=join(mine.top,r.top)}catch(e){}
+    try{if(!mine.top.length){const r=await fromBooks(mine.t,status);mine.top=join(mine.top,r.top)}}catch(e){}
     if(lesson!==mine){n.remove();return}
     n.textContent=mine.top.length?'✅ أنا جاهز. اسألني عن: '+mine.t:'لم أستطع قراءة درس «'+mine.t+'» بعد. يمكنك السؤال وسأحاول من جديد.';
     for(const t of [mine.t]){
@@ -1918,7 +1918,17 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     cut.getContext('2d').drawImage(c,0,top,c.width,height,0,0,c.width,cut.height);
     return cut;
   }
+  /* اسم درس محفوظ: نفتح صفحته مباشرة، لأن نص PDF المشوه (عمل = عل) يجعل البحث يختار درسا آخر */
+  function savedLesson(q){
+    const toks=s=>norm(s).replace(/ة/g,'ه').split(/[^\p{L}\p{N}]+/u).map(w=>w.replace(/^(وال|بال|ال)(?=.{2})/,'')).filter(w=>w.length>1&&!/^(la|le|les|the|de|des|du)$/.test(w));
+    const have=toks(q),extra=/^(اشرح|شرح|اشرحلي|وضح|فسر|لي|درس|عن|ما|هو|هي|من|عرف|تعريف|اعرض|اريد|نبغي|عطني|اعطني|اكتب|ملخص|لخص|كامل|explique|expliquer|cours|lecon|definition|lesson|explain|sur|moi|ماهي|ماهو|شنهو|شنهي|ممكن|تشرح|فضلك|مفهوم|لغه|واصطلاحا|اصطلاحا|شروط|ادله|دليل|حكم|انواع|اقسام|اركان|حجيه|امثله|مثال|اعطني|على|علي|est|quoi|qu|que|resume|du|what|is)$/;
+    const ok=SAVED.filter(l=>{const t=toks(l[1]);return t.length&&t.every(w=>have.includes(w))&&have.every(w=>t.includes(w)||extra.test(w)||filler.has(w))})
+      .sort((a,b)=>toks(b[1]).length-toks(a[1]).length);
+    return ok.find(l=>l[0]===sel.value)||ok[0]||null;
+  }
   async function showFound(card,q,ready){
+    const saved=!ready&&savedLesson(q);
+    if(saved){sel.value=saved[0];label();ready=[{name:saved[2],page:saved[3]}]}
     if(!ready&&await exactAnswer(card,q))return;
     const res=ready?{hits:ready}:await findPages(q,card);
     if(!res.hits.length){card.textContent=res.partial?'لم أكمل قراءة الملفات. أعد الطلب بعد قليل.':res.unread?'تعذّرت قراءة بعض الملفات. تأكد من الاتصال وأعد الطلب.':'لم أجد ذلك في الكتب ولا في التصحيح.';return}
