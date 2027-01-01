@@ -1583,15 +1583,15 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
       const ask=()=>fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[...history.slice(-3,-1),{role:'user',content:(q+ctx).slice(0,3900-HS.length-VOICE.length-ANS.length-LES.length-QUIZ.length)+HS+VOICE+ANS+LES+QUIZ}]}),signal:AbortSignal.timeout(30000)});
       let r=await ask().catch(()=>null);
       if(!r||r.status>=500)r=await ask();
-      const d=await r.json();
-      if(!r.ok||!d.text)throw 0;
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok||!d.text)throw r.status+' '+JSON.stringify(d.error||d).slice(0,150);
       pending=(aloud||test||reply)&&/[؟?]\s*$/.test(d.text);if(aloud&&box.open&&!mic){busy=false;send.disabled=false;speak(d.text)}wait.textContent=d.text;history.push({role:'assistant',content:d.text});
       if(memo&&!/أنا لا أعرف/.test(d.text))try{localStorage.setItem(memo,d.text)}catch(e){}
       if(found.unreadable)extra.push(note('لم أستطع قراءة نص كتب هذه المادة، فالجواب من المعرفة العامة.'));
       else if(!found.top.length)extra.push(note('لم أجد ذلك في الكتب، فالجواب من المعرفة العامة. جرّب المصطلح بالفرنسية.'));
       else if(found.partial)extra.push(note('لم أقرأ كل الكتاب بعد، وسأكمل مع السؤال التالي.'));
       log.append(...extra.splice(0));log.scrollBy({top:wait.getBoundingClientRect().top-log.getBoundingClientRect().top-60,behavior:'smooth'});
-    }catch(e){history.pop();wait.textContent='تعذّر الحصول على جواب. حاول مرة أخرى.';if(!text.value)text.value=q}
+    }catch(e){history.pop();wait.textContent='تعذّر الحصول على جواب. حاول مرة أخرى.\n('+(e.name||e)+')';if(!text.value)text.value=q}
     wait.classList.remove('wait');busy=false;send.disabled=false;
   }
 
