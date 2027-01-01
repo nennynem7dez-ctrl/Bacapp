@@ -2620,7 +2620,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   /* عدسة AI داخل الامتحان أو الكتاب: وهج ملون، شريط كتابة، مايك، وقلم لتحديد السؤال */
   const lensCss=document.createElement('style');
   lensCss.textContent=`
-body:has(#bk:not([hidden])) #ai-fab{z-index:990}
+body:has(#bk:not([hidden])) #ai-fab{display:none}
 @property --spin{syntax:'<angle>';inherits:false;initial-value:0deg}
 #lens{--lz-s:#ffffff;--lz-s2:#f0f4f9;--lz-t:#1f1f1f;--lz-m:#5f6368;--lz-line:#0000000f;--lz-on:#d3e3fd;--lz-ont:#0b57d0;--lz-g:conic-gradient(from var(--spin),#4285f4,#9b72cb,#d96570,#f2a60c,#34a853,#4285f4);position:fixed;inset:0;z-index:995;pointer-events:none;font-family:Tajawal,Tahoma,sans-serif;color:var(--lz-t)}
 :root[data-theme="dark"] #lens{--lz-s:#1e1f22;--lz-s2:#2b2d31;--lz-t:#e8eaed;--lz-m:#a8adb4;--lz-line:#ffffff17;--lz-on:#0842a0;--lz-ont:#d3e3fd}
