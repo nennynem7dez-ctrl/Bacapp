@@ -1571,25 +1571,10 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
     };
     next();
   }
-  /* موضع عنوان الدرس في الصفحة (نسبة من ارتفاعها)، أو null */
-  async function arHead(page,l){
-    const v=page.getViewport({scale:1}),rows=new Map();
-    for(const it of (await page.getTextContent()).items){
-      if(!it.str||!it.str.trim())continue;
-      const y=Math.round(v.convertToViewportPoint(it.transform[4],it.transform[5])[1]/4);
-      rows.set(y,(rows.get(y)||'')+it.str+' ');
-    }
-    const flat=x=>arN(x.normalize('NFKC')).replace(/ /g,'');
-    const lines=[...rows].sort((a,b)=>a[0]-b[0]).map(([y,x])=>({y:y*4/v.height,a:flat(x),b:flat([...x.normalize('NFKC')].reverse().join(''))})).filter(o=>o.a.length<45);
-    for(const k of [l[0],...l[3].split('|')]){
-      const w=arN(k).trim().split(' ');
-      const hit=lines.find(o=>w.every(x=>o.a.includes(x))||w.every(x=>o.b.includes(x)));
-      if(hit)return hit.y;
-    }
-    return null;
-  }
-  async function arShow(l){
-    const name='مذكرة اللغة العربية - محمد البناني.pdf',card=add('div','msg','⏳ أفتح درس: '+l[0]);down();
+  /* حدود كل درس بنفس ترتيب AR: [بدايته في صفحته الأولى، نهايته في صفحته الأخيرة] كنسبة من ارتفاع الصفحة. المذكرة صور فلا يمكن البحث عن العناوين */
+  const CUT=[[0.1,0.585],[0.585,0.255],[0.265,0.237],[0.237,0.165],[0.165,0.825],[0.06,0.495],[0.495,0.825],[0.06,0.825],[0.06,0.825],[0.075,0.505],[0.505,0.135],[0.135,0.672],[0.672,0.458],[0.458,0.48],[0.48,0.4],[0.4,0.18],[0.18,0.485],[0.485,0.235],[0.235,0.715],[0.715,0.468],[0.468,0.28],[0.28,0.475],[0.475,0.505],[0.505,0.698],[0.698,0.645],[0.645,0.525],[0.525,0.274],[0.274,0.13],[0.13,0.45]];
+  async function arShow(l,box){
+    const name='مذكرة اللغة العربية - محمد البناني.pdf',card=box||add('div','msg');card.textContent='⏳ أفتح درس: '+l[0];down();
     try{
       const doc=await textDoc(name),parts=[],t=document.createElement('b');t.textContent=l[0];
       const test=document.createElement('button');test.type='button';test.className='src';test.textContent='📝 اختبرني في هذا الدرس';test.onclick=()=>arQuiz(l[4]);
@@ -1599,10 +1584,7 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
         const page=await doc.getPage(n),v=page.getViewport({scale:1400/page.getViewport({scale:1}).width}),c=document.createElement('canvas');
         c.width=v.width;c.height=v.height;await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
         c.style.cssText='display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:12px;background:#fff';/* نقص الصفحة: من عنوان هذا الدرس إلى عنوان الدرس التالي */
-        const next=AR[AR.indexOf(l)+1];
-        let top=0,bottom=1;
-        if(n===l[1]){const y=await arHead(page,l);if(y!==null)top=Math.max(0,y-.035)}
-        if(next&&next[1]===n){const y=await arHead(page,next);if(y!==null&&y-.035>top+.05)bottom=y-.025}
+        const [from,to]=CUT[AR.indexOf(l)],top=n===l[1]?from:.06,bottom=n===l[2]?to:.825;
         const cut=document.createElement('canvas');cut.width=c.width;cut.height=Math.round((bottom-top)*c.height);
         cut.getContext('2d').drawImage(c,0,top*c.height,c.width,cut.height,0,0,c.width,cut.height);
         cut.style.cssText=c.style.cssText;parts.push(head,cut);
@@ -2136,6 +2118,9 @@ body:has(#reader.zoomed,#reader.pinched) #ai-fab{display:none}
   let lastSchool=null;
   async function schoolFromBook(card,school,q){
     const name='مذكرة اللغة العربية - محمد البناني.pdf';
+    /* المدارس الثلاث لها درس محدد: نرسل درسها وحده */
+    const own=[['كلاسيكيه',1],['رومانسيه',3],['شعر حر',5]].find(x=>school.k.test(x[0]));
+    if(own){await arShow(AR[own[1]],card);return true}
     await index(name);
     const pages=entry(name).pages.map(x=>norm(x.normalize('NFKC')).replace(/ة/g,'ه'));
     const key=new RegExp(school.k.source+'|كلسيكي|كالسيكي','g');
