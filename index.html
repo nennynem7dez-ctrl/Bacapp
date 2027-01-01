@@ -2502,6 +2502,44 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       }
     }finally{if(w)w.terminate();d.loadingTask.destroy()}
   }
+  /* أجوبة QCM من جدول أول صفحة في التصحيح: الحرف رقم 1 هو جواب السؤال 1. أضف سنة جديدة بسطر واحد */
+  const QCM_KEYS={'تصحيح علوم طبيعية 2026.pdf':'cabdccbc','تصحيح علوم طبيعية 2024.pdf':'ccdbbbcb'};
+  /* QCM: نقرأ الصفحة الأولى من التصحيح فقط */
+  async function firstPage(name){
+    const saved=scans.get(name)||[...(await index(name)).pages];scans.set(name,saved);
+    if((saved[0]||'').trim().length<150){
+      const d=await textDoc(name);let w=null;
+      try{
+        const p=await d.getPage(1),v=p.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+        w=await (await ocrLib()).createWorker(['ara','fra']);
+        saved[0]=(await w.recognize(c)).data.text;
+      }finally{if(w)w.terminate();d.loadingTask.destroy()}
+    }
+    return saved[0].normalize('NFKC').replace(/\s+/g,' ').trim().slice(0,1600);
+  }
+  /* حل سؤال: نعرض صفحة التصحيح نفسها (خط اليد لا يُقرأ آليا بدقة) */
+  async function showCorrection(card,name,query){
+    const d=await openDoc(name);
+    let page=Math.floor((n-1)/doc.numPages*d.numPages)+1;
+    const texts=(await index(name).catch(()=>({pages:[]}))).pages;
+    if(texts.some(t=>t.trim().length>=150)){const hit=ranked(texts,keysOf(query),(n-1)/doc.numPages)[0];if(hit)page=hit.page}
+    const fig=document.createElement('figure'),img=new Image(),cap=document.createElement('figcaption'),nav=document.createElement('p');
+    img.alt='صفحة التصحيح';img.onclick=()=>fig.classList.toggle('big');
+    let last=0;
+    const show=async k=>{
+      const my=++last,buf=await renderPage(d,name,k),url=buf.toDataURL('image/jpeg',.85);
+      if(my!==last)return;
+      page=k;img.src=url;cap.textContent='صفحة '+k+' من '+d.numPages+'، المس الصورة لتكبيرها';
+      prev.disabled=k<=1;next.disabled=k>=d.numPages;
+    };
+    const turn=(label,step)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>show(page+step).catch(()=>{});nav.append(b);return b};
+    const prev=turn('→ الصفحة السابقة',-1),next=turn('الصفحة التالية ←',1);
+    nav.style.cssText='display:flex;justify-content:space-between;margin:4px 0 0';
+    await show(page);
+    render(card,'من التصحيح\nهذا حل السؤال من التصحيح الرسمي. إن لم يظهر في هذه الصفحة فانتقل إلى التالية أو السابقة.');
+    fig.append(img,cap,nav);card.after(fig);
+  }
   async function correctionFor(query){
     const none={own:[],other:'',exists:false};
     if(bookOpen()||keyOf(current).endsWith('|r'))return none;
@@ -2633,7 +2671,25 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       const isQcm=/qcm|q\.c\.m|اختيار من متعدد|اختر (الإجابة|الاجابة|الجواب)/i.test(want+' '+chosen+' '+whole);
       const numIn=t=>(latinDigits(t).match(/(?:^|[^\d.,\/=^])([1-9]|[1-3]\d|40)(?![\d.,\/=^])/)||[])[1];
       const qcm=isQcm?{num:(latinDigits(typed).match(/\d{1,2}/)||[])[0]||numIn(chosen)||numIn(row)}:null;
-      status(wait,'أبحث في التصحيح…');
+      /* جواب فوري من الجدول المحفوظ، دون بحث ولا انتظار */
+      const sheet=qcm&&(pairName()||current),letter=qcm&&qcm.num&&!bookOpen()?(QCM_KEYS[sheet]||'')[qcm.num-1]:'';
+      const isChoice=/qcm|q\.c\.m/i.test(typed+' '+chosen)||/(^|\s)[aA]\s*[).\-].*\s[bB]\s*[).\-]/s.test(chosen);
+      if(letter&&isChoice&&!explain){
+        const text='من التصحيح\n'+qcm.num+': '+letter.toUpperCase();
+        done(text);talk.push({q:want,a:text});
+        history.push({role:'user',content:(want+' '+chosen).slice(0,2000)},{role:'assistant',content:text});
+        return;
+      }
+      if(solve&&!follow&&!qcm&&!bookOpen()&&pairName()){
+        status(wait,'أفتح صفحة التصحيح…');
+        try{
+          await showCorrection(wait,pairName(),chosen||typed);
+          talk.push({q:want,a:'عرضت صفحة التصحيح الرسمي'});
+          return;
+        }catch(e){}
+        if(my!==job)return;
+      }
+      status(wait,qcm?'أقرأ أول صفحة من التصحيح…':'أبحث في التصحيح…');
       const corr=await correctionFor(chosen||typed).catch(()=>({own:[],other:'',exists:!!pairName()}));
       if(my!==job)return;
       status(wait,'أفكر…');
@@ -2658,7 +2714,12 @@ body:has(#bk:not([hidden])) #ai-fab{z-index:990}
       };
       /* نقرأ التصحيح ونسأل بعد كل مقطع، ونتوقف عند أول جواب */
       let d=null,tries=0;
-      if(corr.pair){
+      if(qcm&&corr.pair){
+        const first=letter&&isChoice?'جدول الأجوبة: السؤال '+qcm.num+' = '+letter.toUpperCase():await firstPage(corr.pair).catch(()=>'');
+        if(my!==job)return;
+        status(wait,'أفكر…');
+        d=await send(first,false);
+      }else if(corr.pair){
         try{
           for await(const c of candidates(corr.pair,corr.keys,corr.where,t=>{if(my===job)status(wait,t)})){
             if(my!==job)return;
